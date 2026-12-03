@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <title>Namma Metro | Bengaluru route planner</title>
+  <meta name="description" content="Explore Bengaluru’s metro network and plan a journey by line, direction and interchange.">
+  <script>
+    const themeStorageKey = 'namma-metro-theme';
+    const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
+    let themePreference = 'system';
+    try {
+      const savedTheme = localStorage.getItem(themeStorageKey);
+      if (savedTheme === 'light' || savedTheme === 'dark') themePreference = savedTheme;
+    } catch {
+      // Browser storage can be unavailable when the mockup is opened as a file.
+    }
+
+    function applyTheme() {
+      const isLight = themePreference === 'light' || (themePreference === 'system' && systemTheme.matches);
+      document.documentElement.classList.toggle('light', isLight);
+      window.dispatchEvent(new Event('themechange'));
+    }
+
+    applyTheme();
+    systemTheme.addEventListener('change', () => {
+      if (themePreference === 'system') applyTheme();
+    });
+  </script>
+  <link rel="stylesheet" href="metro.css">
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-screen w-screen overflow-hidden select-none">
+
+  <!-- Top Navigation / Controls Bar -->
+  <header id="siteHeader" class="shrink-0 z-20 border-b border-[var(--border)] bg-[var(--card)]/95 glass-panel px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-600 via-emerald-500 to-amber-500 flex items-center justify-center text-white font-bold text-sm shadow-sm shrink-0">
+        M
+      </div>
+      <div class="min-w-0">
+        <div class="site-identity flex items-center gap-2">
+          <h1 class="font-semibold text-sm sm:text-base tracking-tight truncate">Namma Metro</h1>
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-[var(--positive)] border border-emerald-500/25 shrink-0">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 pulse-dot"></span>
+            Simulated trains
+          </span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] hidden sm:block">Bengaluru metro route planner</p>
+      </div>
+    </div>
+
+    <label class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)] sm:order-last">
+      Theme
+      <select id="themeSelect">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
+
+    <!-- Line Filter Pills & View Controls -->
+    <div class="line-toolbar flex items-center gap-1.5 max-w-full py-0.5">
+      <div class="line-filters inline-flex items-center bg-[var(--background)] border border-[var(--border)] rounded-lg p-0.5 text-xs">
+        <button data-line="all" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors bg-[var(--primary)] text-[var(--primary-foreground)]">All</button>
+        <button data-line="purple" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-purple-500"></span>Purple
+        </button>
+        <button data-line="green" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>Green
+        </button>
+        <button data-line="yellow" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>Yellow
+        </button>
+        <button data-line="pink" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-pink-500"></span>Pink
+        </button>
+      </div>
+
+      <details class="map-settings">
+        <summary>Map</summary>
+        <div class="map-settings-panel">
+      <button id="speedToggle" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--accent)] text-xs font-medium transition-colors shrink-0" title="Toggle train simulation speed">
+        Speed: 1×
+      </button>
+      <button id="resetCamera" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--accent)] text-xs font-medium transition-colors shrink-0" title="Reset 3D camera">
+        Reset 3D
+      </button>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <!-- Main Workspace: 3D Live Canvas + Inside-Station Platform Drawer -->
+  <div id="mapWorkspace" class="relative flex-1 flex min-h-0 overflow-hidden">
+
+    <!-- 3D Map Viewport -->
+    <main class="relative flex-1 min-w-0 h-full overflow-hidden">
+      <canvas id="metroCanvas" tabindex="-1" aria-label="Interactive Bengaluru Metro map. Use the station search for keyboard navigation." class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+      <!-- Floating Quick Station Search (top-left of map) -->
+      <div id="mapSearch" class="absolute top-3 left-3 z-20 w-[calc(100%-1.5rem)] sm:w-80">
+        <div class="relative">
+          <input
+            id="quickSearch"
+            type="text"
+            aria-label="Search origin stations" aria-controls="quickSearchResults" autocomplete="off"
+            placeholder="Search origin stations"
+            class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-[var(--border)] bg-[var(--card)]/90 glass-panel text-[var(--foreground)] placeholder-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] shadow-lg"
+          />
+          <svg class="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <div id="quickSearchResults" class="station-options absolute left-0 right-0 mt-1.5 shadow-xl z-30" hidden></div>
+        </div>
+      </div>
+
+      <div id="locationControl" class="absolute top-16 left-3 z-10 max-w-[calc(100%-1.5rem)]">
+        <button id="locateStation" type="button" aria-label="Use my location" title="Use my location" class="min-h-10 px-3 rounded-xl border border-[var(--border)] bg-[var(--card)] glass-panel shadow-md text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-60">
+          <svg aria-hidden="true" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
+          </svg>
+          <span>Use my location</span>
+        </button>
+        <p id="locationStatus" role="status" class="hidden mt-2 max-w-xs rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs shadow-md"></p>
+      </div>
+
+      <!-- Hover Tooltip for Trains & Stations -->
+      <div id="mapTooltip" class="hidden pointer-events-none absolute z-20 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 glass-panel shadow-lg text-xs max-w-xs"></div>
+
+      <!-- Bottom-left Map Controls & Legend -->
+      <div class="absolute bottom-3 left-3 z-10 flex flex-col gap-2 pointer-events-none">
+        <div class="map-actions pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)]/90 glass-panel text-xs shadow-md">
+          <button id="zoomIn" class="w-6 h-6 rounded-md hover:bg-[var(--accent)] flex items-center justify-center font-bold" title="Zoom in" aria-label="Zoom in">+</button>
+          <button id="zoomOut" class="w-6 h-6 rounded-md hover:bg-[var(--accent)] flex items-center justify-center font-bold" title="Zoom out" aria-label="Zoom out">−</button>
+          <div class="w-px h-4 bg-[var(--border)] mx-0.5"></div>
+          <button id="tiltToggle" class="px-2 py-0.5 rounded-md hover:bg-[var(--accent)] text-xs font-medium" title="Toggle 3D tilt angle">3D Tilt</button>
+          <button id="cityToggle" type="button" aria-pressed="true" class="px-2 py-0.5 rounded-md hover:bg-[var(--accent)] text-xs font-medium" title="Show or hide streets, traffic and landmarks">City on</button>
+          <button id="rotateBtn" class="px-2 py-0.5 rounded-md hover:bg-[var(--accent)] text-xs font-medium" title="Rotate 3D view">Rotate ↻</button>
+        </div>
+        <div class="hidden sm:flex items-center gap-3 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)]/85 glass-panel text-xs text-[var(--muted-foreground)] shadow-sm">
+          <span>Drag to pan · Scroll to zoom · Select a station</span>
+        </div>
+      </div>
+
+      <!-- Prompt Banner when no station is selected -->
+      <div id="emptyHint" class="absolute bottom-3 right-3 z-10 hidden md:flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)]/95 glass-panel shadow-lg max-w-xs">
+        <div class="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0"></div>
+        <div class="text-xs">
+          <div class="font-semibold text-[var(--foreground)]">Plan a trip</div>
+          <div class="text-[var(--muted-foreground)]">Start at <button onclick="selectStation('indiranagar')" class="underline text-[var(--link)] font-medium">Indiranagar</button> or <button onclick="selectStation('majestic')" class="underline text-[var(--link)] font-medium">Majestic</button>.</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Inside-Station Platform Finder Drawer -->
+    <aside id="stationDrawer" class="hidden fixed sm:static inset-x-0 bottom-0 sm:inset-auto z-30 w-full sm:w-[390px] md:w-[420px] max-h-[82vh] sm:max-h-none sm:h-full border-t sm:border-t-0 sm:border-l border-[var(--border)] bg-[var(--card)] flex flex-col shadow-2xl sm:shadow-none rounded-t-2xl sm:rounded-none overflow-hidden">
+
+      <!-- Drawer Header -->
+      <div class="shrink-0 p-4 border-b border-[var(--border)] flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs uppercase tracking-wider font-semibold text-[var(--muted-foreground)]">Origin station</span>
+            <span id="drawerLineBadges" class="flex items-center gap-1.5"></span>
+          </div>
+          <h2 id="drawerStationName" tabindex="-1" class="text-lg font-bold tracking-tight mt-0.5 truncate">—</h2>
+          <p id="drawerStationMeta" class="text-xs text-[var(--muted-foreground)] mt-0.5">—</p>
+        </div>
+        <button id="closeDrawer" class="p-1.5 rounded-lg hover:bg-[var(--accent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors shrink-0" aria-label="Close station view">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Scrollable Drawer Body -->
+      <div id="stationBody" class="flex-1 overflow-y-auto p-4 space-y-4">
+
+        <div class="space-y-1 text-sm">
+          <a id="stationMapLink" class="underline text-[var(--link)]" href="https://www.openstreetmap.org/">Station location on OpenStreetMap</a>
+          <p id="stationEntrances" class="text-[var(--muted-foreground)]" hidden></p>
+          <button type="button" id="viewTimetable" class="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm font-semibold">View station timetable</button>
+        </div>
+
+        <!-- Destination Selector -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-2.5">
+          <label for="destinationSearch" class="block text-sm font-semibold">Where do you want to go?</label>
+          <div class="destination-field">
+            <input id="destinationSearch" type="text" autocomplete="off" aria-controls="destinationResults"
+              placeholder="Search or browse stations">
+            <button id="clearDestination" type="button" aria-label="Clear destination" hidden>×</button>
+          </div>
+          <div id="destinationLines" class="station-badges" aria-label="Destination lines"></div>
+          <div id="destinationResults" class="station-options" hidden></div>
+          <div id="popularDestinations" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+
+        <!-- Platform Answer Section (populated when destination is chosen) -->
+        <div id="platformResult" tabindex="-1" class="space-y-3"></div>
+
+        <section class="space-y-2" aria-labelledby="serviceHeading">
+          <h3 id="serviceHeading" class="text-sm font-semibold">Next trains and timetables</h3>
+          <div id="stationService" class="space-y-2"></div>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <footer id="siteFooter" class="flex shrink-0 items-center justify-between gap-2 px-3 py-2 border-t border-[var(--border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)]">
+    <span class="map-credit">Dotted lines · Future service · <a class="underline" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></span>
+    <div class="flex shrink-0 gap-1.5">
+      <button id="openTimetable" class="rounded-md border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">Timetable</button>
+      <button id="openSources" class="rounded-md border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">Data sources</button>
+    </div>
+  </footer>
+  <dialog id="sourcesDialog" class="metro-dialog" aria-labelledby="sourcesHeading">
+    <div class="flex items-center justify-between gap-4">
+      <h2 id="sourcesHeading" class="text-xl font-bold">Data sources</h2>
+      <form method="dialog"><button class="rounded-md border border-[var(--border)] px-3 py-1.5">Close</button></form>
+    </div>
+    <div class="mt-4 space-y-4">
+      <p id="networkStatus"></p>
+      <ul id="sourceLinks" class="space-y-3"></ul>
+      <p>Train and road traffic positions are simulated. Arrival estimates use published schedules or a community timetable snapshot. Some lines publish frequency bands and terminal times only.</p>
+      <p>Coordinates mark station centers. Track alignments are approximate. Landmark models and city streets are illustrative. Platform numbers appear only when verified for the station and direction.</p>
+    </div>
+  </dialog>
+
+  <dialog id="timetableDialog" class="metro-dialog" aria-labelledby="timetableHeading">
+    <div class="dialog-heading flex items-start justify-between gap-4">
+      <div>
+        <h2 id="timetableHeading" class="text-xl font-bold">Train timetable</h2>
+        <p class="text-sm text-[var(--muted-foreground)]">Schedule estimates and published frequencies. No live tracking.</p>
+
+      </div>
+      <form method="dialog"><button class="rounded-md border border-[var(--border)] px-3 py-1.5">Close</button></form>
+    </div>
+    <label class="mt-4 block text-sm font-semibold" for="timetableSearch">Station</label>
+    <div class="destination-field mt-1"><input type="text" id="timetableSearch" autocomplete="off" aria-controls="timetableResults" placeholder="Search or browse stations"></div>
+    <div id="timetableResults" class="station-options mt-1" hidden></div>
+    <label class="mt-4 block text-sm font-semibold" for="timetableDate">Service date (India time)</label>
+    <input id="timetableDate" type="date" min="2026-08-17" max="2027-08-17"
+      class="mt-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2">
+    <div id="timetableRows" class="mt-4 space-y-4"></div>
+  </dialog>
+
+  <script src="network.js" defer></script>
+  <script src="timetable-data.js" defer></script>
+  <script src="timetable.js" defer></script>
+  <script src="metro.js" defer></script>
+</body>
+</html>
