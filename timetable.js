@@ -12,19 +12,87 @@ function serviceDay(date, offset = 0) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + offset * DAY_SECONDS * 1000);
 }
 
+function serviceIsActive(serviceId, date) {
+  const key = date.replaceAll('-', '');
+  const weekday = DAY_NAMES[serviceDay(date).getUTCDay()];
+  const calendar = TIMETABLE_DATA.calendar[serviceId];
+  const exception = TIMETABLE_DATA.exceptions[key]?.[serviceId];
+  return exception ?? (key >= calendar.start_date && key <= calendar.end_date && calendar[weekday] === '1');
+}
+
+function usesFrequencyOnly(lineId, date) {
+  const weekday = serviceDay(date).getUTCDay();
+  return lineId === 'pink' || (lineId === 'yellow' && date >= '2026-11-16' && weekday >= 1 && weekday <= 5);
+}
+
 function timetableRows(stationId, lineId, direction, date, destinationId) {
   const services = TIMETABLE_DATA.stations[stationId]?.[lineId]?.[direction];
   if (!services) return [];
-  const key = date.replaceAll('-', '');
-  const weekday = DAY_NAMES[serviceDay(date).getUTCDay()];
   const destination = LINES[lineId].stations.indexOf(destinationId);
-  return Object.entries(TIMETABLE_DATA.calendar).flatMap(([serviceId, calendar]) => {
-    const exception = TIMETABLE_DATA.exceptions[key]?.[serviceId];
-    const active = exception ?? (key >= calendar.start_date && key <= calendar.end_date && calendar[weekday] === '1');
-    if (!active) return [];
+  return Object.keys(services).flatMap(serviceId => {
+    if (!serviceIsActive(serviceId, date)) return [];
     return (services[serviceId] ?? []).filter(([, terminal]) =>
       destination < 0 || (direction === 'fwd' ? terminal >= destination : terminal <= destination));
   }).sort((a, b) => a[0] - b[0]);
+}
+
+function scheduledTrainsAt(now = new Date()) {
+  const currentDate = istDate(now);
+  const vehicles = [];
+  for (const offset of [-1, 0]) {
+    const date = serviceDay(currentDate, offset).toISOString().slice(0, 10);
+    const serviceStart = Date.parse(`${date}T00:00:00+05:30`);
+    const nowSeconds = (now.getTime() - serviceStart) / 1000;
+    const services = new Set(Object.keys(TIMETABLE_DATA.calendar).filter(id => serviceIsActive(id, date)));
+    TIMETABLE_DATA.vehiclePatterns.forEach(([lineId, serviceId, stops, starts], patternIndex) => {
+      if (!services.has(serviceId) || usesFrequencyOnly(lineId, date)) return;
+      const terminal = stops.at(-1)[0];
+      const dir = Math.sign(terminal - stops[0][0]);
+      if (!dir) return;
+      for (const start of starts) {
+        const elapsed = nowSeconds - start;
+        if (elapsed < 0 || elapsed >= stops.at(-1)[1]) continue;
+        const next = stops.findIndex(([, , departure]) => departure >= elapsed);
+        if (next < 0) continue;
+        const [station, arrival] = stops[next];
+        const atStation = elapsed >= arrival;
+        let pos = station;
+        if (!atStation && next > 0) {
+          const [previous, , departed] = stops[next - 1];
+          pos = previous + (station - previous) * (elapsed - departed) / (arrival - departed);
+        }
+        vehicles.push({ id: `${date}:${patternIndex}:${start}`, lineId, dir, pos, terminal, stops,
+          nextIndex: next, atStation, elapsed, start });
+      }
+    });
+  }
+  return vehicles;
+}
+
+function approachingTrain(vehicles, stationId, lineId, direction, destinationId) {
+  const line = LINES[lineId];
+  const station = line.stations.indexOf(stationId);
+  const destination = line.stations.indexOf(destinationId);
+  const dir = direction === 'fwd' ? 1 : -1;
+  let closest = null;
+  for (const vehicle of vehicles) {
+    if (vehicle.lineId !== lineId || vehicle.dir !== dir || station === vehicle.terminal) continue;
+    const remaining = vehicle.stops.slice(vehicle.nextIndex);
+    const stopIndex = remaining.findIndex(([index]) => index === station);
+    if (stopIndex < 0 || (destination >= 0 && !remaining.slice(stopIndex + 1).some(([index]) => index === destination))) continue;
+    const [, arrival, departure] = remaining[stopIndex];
+    if (vehicle.elapsed > departure) continue;
+    const seconds = Math.max(0, arrival - vehicle.elapsed);
+    if (closest && seconds >= closest.seconds) continue;
+    const low = Math.min(vehicle.pos, station);
+    const high = Math.max(vehicle.pos, station);
+    let mapUnits = 0;
+    for (let i = Math.floor(low); i < high; i++) {
+      mapUnits += line.segments[i].length * (Math.min(high, i + 1) - Math.max(low, i));
+    }
+    closest = { seconds, kilometers: mapUnits * KM_PER_MAP_UNIT, terminal: vehicle.terminal };
+  }
+  return closest;
 }
 
 function clockTime(seconds) {
@@ -67,10 +135,9 @@ function publishedPinkBounds(direction, date) {
 function arrivalPresentation(stationId, lineId, direction, destinationId, now = new Date()) {
   const date = istDate(now);
   const notice = METRO_NETWORK.service[lineId].source;
-  const weekday = serviceDay(date).getUTCDay();
   const line = LINES[lineId];
   const originTerminal = line.stations[direction === 'fwd' ? 0 : line.stations.length - 1];
-  if (lineId === 'pink' || (lineId === 'yellow' && date >= '2026-11-16' && weekday >= 1 && weekday <= 5)) {
+  if (usesFrequencyOnly(lineId, date)) {
     const cutoff = lineId === 'pink' ? '2026-11-14' : '2026-11-16';
     if (date < cutoff) return { value: 'Unavailable', note: 'No timetable for this date', source: notice };
     if (lineId === 'pink' && stationId === originTerminal) {

@@ -72,9 +72,6 @@
       <details class="map-settings">
         <summary>Map</summary>
         <div class="map-settings-panel">
-      <button id="speedToggle" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--accent)] text-xs font-medium transition-colors shrink-0" title="Toggle train simulation speed">
-        Speed: 1×
-      </button>
       <button id="resetCamera" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--accent)] text-xs font-medium transition-colors shrink-0" title="Reset 3D camera">
         Reset 3D
       </button>
@@ -130,9 +127,7 @@
           <button id="cityToggle" type="button" aria-pressed="true" class="px-2 py-0.5 rounded-md hover:bg-[var(--accent)] text-xs font-medium" title="Show or hide streets, traffic and landmarks">City on</button>
           <button id="rotateBtn" class="px-2 py-0.5 rounded-md hover:bg-[var(--accent)] text-xs font-medium" title="Rotate 3D view">Rotate ↻</button>
         </div>
-        <div class="hidden sm:flex items-center gap-3 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)]/85 glass-panel text-xs text-[var(--muted-foreground)] shadow-sm">
-          <span>Drag to pan · Scroll to zoom · Select a station</span>
-        </div>
+        <button id="trainMapInfo" type="button" class="pointer-events-auto self-start rounded-lg border border-[var(--border)] bg-[var(--card)] px-2 py-1 text-xs text-[var(--muted-foreground)] shadow-sm">Train positions · timetable estimates</button>
       </div>
 
       <!-- Prompt Banner when no station is selected -->
@@ -216,7 +211,7 @@
     <div class="mt-4 space-y-4">
       <p id="networkStatus"></p>
       <ul id="sourceLinks" class="space-y-3"></ul>
-      <p>Train and road traffic positions are simulated. Arrival estimates use published schedules or a community timetable snapshot. Some lines publish frequency bands and terminal times only.</p>
+      <p>Train positions, distances, and arrival estimates use scheduled stop times, with movement estimated between stations. Pink and weekday Yellow train positions are unavailable because current notices give frequencies and terminal information. Road traffic is illustrative.</p>
       <p>Coordinates mark station centers. Track alignments are approximate. Landmark models and city streets are illustrative. Platform numbers appear only when verified for the station and direction.</p>
     </div>
   </dialog>

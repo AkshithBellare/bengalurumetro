@@ -29,6 +29,7 @@ with ZipFile(sys.argv[1]) as feed:
         return hour * 3600 + minute * 60 + second
 
     data = {}
+    vehicle_patterns = defaultdict(list)
     for trip_id, rows in times.items():
         trip = trips[trip_id]
         line = trip["route_id"].lower()
@@ -46,6 +47,13 @@ with ZipFile(sys.argv[1]) as feed:
         first = positions[station_id(rows[0])]
         direction = "fwd" if last > first else "bwd"
         service = trip["service_id"]
+        start = seconds(rows[0]["departure_time"])
+        pattern = tuple(
+            (positions[station_id(row)], seconds(row["arrival_time"]) - start,
+             seconds(row["departure_time"]) - start)
+            for row in rows
+        )
+        vehicle_patterns[line, service, pattern].append(start)
         for row in rows[:-1]:
             stop_id = station_id(row)
             if row.get("pickup_type") == "1":
@@ -66,7 +74,13 @@ with ZipFile(sys.argv[1]) as feed:
         exceptions[entry["date"]][entry["service_id"]] = entry["exception_type"] == "1"
     version = next(table("feed_info"))["feed_version"]
 
-metadata = {"calendar": calendar, "exceptions": exceptions, "version": version}
+metadata = {
+    "calendar": calendar,
+    "exceptions": exceptions,
+    "version": version,
+    "vehiclePatterns": [[line, service, stops, sorted(set(starts))]
+                        for (line, service, stops), starts in vehicle_patterns.items()],
+}
 with (root / "timetable-data.js").open("w") as output:
     output.write("// ODbL 1.0. Derived from Vonter bmrcl-gtfs and BMRCL timetables. See SOURCES.md.\n")
     output.write("const TIMETABLE_DATA = " + json.dumps(metadata, separators=(",", ":"))[:-1] + ',\n"stations": {\n')

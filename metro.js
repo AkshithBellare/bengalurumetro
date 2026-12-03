@@ -52,8 +52,11 @@ const LINES = {
   },
 };
 
+const MAP_UNITS_PER_DEGREE = 3750;
+const KM_PER_MAP_UNIT = 111.195 / MAP_UNITS_PER_DEGREE;
+
 function mapPosition(latitude, longitude) {
-  const unitsPerDegree = 3750;
+  const unitsPerDegree = MAP_UNITS_PER_DEGREE;
   return { x: (longitude - 77.60) * unitsPerDegree * Math.cos(12.98 * Math.PI / 180),
     y: (12.98 - latitude) * unitsPerDegree };
 }
@@ -146,37 +149,11 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let trafficTime = 0;
 
 // =========================================================================
-// 2. LIVE SIMULATED TRAINS
+// 2. TIMETABLE-BASED TRAIN POSITIONS
 // =========================================================================
-const trains = [];
-function initTrains() {
-  const specs = [
-    { lineId: 'purple', count: 7 },
-    { lineId: 'green',  count: 6 },
-    { lineId: 'yellow', count: 4 },
-    { lineId: 'pink',   count: 3 }
-  ];
-  let idNum = 101;
-  specs.forEach(({ lineId, count }) => {
-    const line = LINES[lineId];
-    const maxSeg = line.stations.length - 1;
-    for (let i = 0; i < count; i++) {
-      const dir = i % 2 === 0 ? 1 : -1;
-      const pos = (i / count) * maxSeg;
-      trains.push({
-        id: `${lineId[0].toUpperCase()}-${idNum++}`,
-        lineId,
-        dir, // +1 = forward along stations[], -1 = backward
-        pos, // continuous index in [0, maxSeg]
-        speed: 0.16 + (i % 3) * 0.015, // segments per second at 1x
-        dwell: 0
-      });
-    }
-  });
-}
-initTrains();
+let trains = [];
+let lastTrainUpdate = -Infinity;
 
-// Sample a point along a line at a continuous segment index `pos`
 function sampleLinePos(lineId, pos, dir) {
   const line = LINES[lineId];
   const maxIdx = line.stations.length - 1;
@@ -363,7 +340,6 @@ let selectedDestId = '';
 let activeRouteLegs = null;
 let hoveredStationId = null;
 let hoveredTrain = null;
-let simSpeed = 1;
 
 // Theme-aware colors read from CSS variables
 let theme = {};
@@ -690,31 +666,13 @@ function tick(now) {
   camera.tilt += (camera.targetTilt - camera.tilt) * ease;
   camera.rot += (camera.targetRot - camera.rot) * ease;
 
-  const trainDelta = reducedMotion.matches ? 0 : dt * simSpeed;
-  // Update simulated positions
-  trains.forEach(t => {
-    if (t.dwell > 0) {
-      t.dwell -= trainDelta;
-      return;
-    }
-    const line = LINES[t.lineId];
-    const maxIdx = line.stations.length - 1;
-    const prevFloor = Math.floor(t.pos);
-    t.pos += t.dir * t.speed * trainDelta;
-
-    if (t.pos >= maxIdx) {
-      t.pos = maxIdx;
-      t.dir = -1;
-      t.dwell = 1.6;
-    } else if (t.pos <= 0) {
-      t.pos = 0;
-      t.dir = 1;
-      t.dwell = 1.6;
-    } else if (Math.floor(t.pos) !== prevFloor) {
-      // Brief station stop
-      t.dwell = 0.55;
-    }
-  });
+  const trainUpdateInterval = reducedMotion.matches ? 30000 : 1000;
+  if (now - lastTrainUpdate >= trainUpdateInterval) {
+    const selectedTrainId = hoveredTrain?.id;
+    trains = scheduledTrainsAt();
+    hoveredTrain = trains.find(train => train.id === selectedTrainId) ?? null;
+    lastTrainUpdate = now;
+  }
 
   drawScene();
   requestAnimationFrame(tick);
@@ -1219,26 +1177,24 @@ canvas.addEventListener('pointermove', e => {
     tooltip.classList.remove('hidden');
   } else if (foundTrain) {
     canvas.style.cursor = 'pointer';
-    const line = LINES[foundTrain.lineId];
-    const towards = foundTrain.dir === 1 ? line.termini.fwd : line.termini.bwd;
-    const wp = getTrainWorldPos(foundTrain);
-    tooltip.innerHTML = `
-      <div class="flex items-center gap-1.5 font-semibold">
-        <span class="w-2.5 h-2.5 rounded-full ${line.bgClass}"></span>
-        Namma Metro ${foundTrain.id} · Simulated
-      </div>
-      <div class="text-[11px] font-medium" style="color:${line.color}">${line.fleetType} · ${line.name}</div>
-      <div class="text-[var(--muted-foreground)]">Towards ${towards}</div>
-      <div class="text-[var(--muted-foreground)]">Next stop: ${STATIONS[wp.nextStationId].name}</div>
-    `;
-    tooltip.style.left = Math.min(rect.width - 210, mx + 14) + 'px';
-    tooltip.style.top = Math.max(12, my - 68) + 'px';
-    tooltip.classList.remove('hidden');
+    showTrainTooltip(foundTrain, mx, my, rect.width);
   } else {
     canvas.style.cursor = 'grab';
     tooltip.classList.add('hidden');
   }
 });
+
+function showTrainTooltip(train, x, y, width) {
+  const line = LINES[train.lineId];
+  const tooltip = document.getElementById('mapTooltip');
+  const stop = STATIONS[line.stations[train.stops[train.nextIndex][0]]].name;
+  tooltip.innerHTML = `<div class="font-semibold">${line.name} · Timetable estimate</div>
+    <div class="text-[var(--muted-foreground)]">Towards ${STATIONS[line.stations[train.terminal]].name}</div>
+    <div>${train.atStation ? 'At' : 'Next stop'}: ${stop}</div>`;
+  tooltip.style.left = Math.max(8, Math.min(width - 215, x + 14)) + 'px';
+  tooltip.style.top = Math.max(12, y - 68) + 'px';
+  tooltip.classList.remove('hidden');
+}
 
 canvas.addEventListener('pointerup', e => {
   const start = mapPointers.get(e.pointerId);
@@ -1248,7 +1204,21 @@ canvas.addEventListener('pointerup', e => {
   mapPointers.delete(e.pointerId);
   if (!tap) return;
   const stationId = stationAt(point.x, point.y, e.pointerType === 'touch' ? 24 : 18);
-  if (stationId) selectStation(stationId);
+  if (stationId) {
+    selectStation(stationId);
+    return;
+  }
+  let nearest = null;
+  let distance = 18;
+  for (const train of trains) {
+    if (!train._screen) continue;
+    const current = Math.hypot(point.x - train._screen.x, point.y - train._screen.y);
+    if (current < distance) {
+      distance = current;
+      nearest = train;
+    }
+  }
+  if (nearest) showTrainTooltip(nearest, point.x, point.y, canvas.clientWidth);
 });
 
 for (const event of ['pointercancel', 'lostpointercapture']) {
@@ -1494,17 +1464,25 @@ function stationDirections(station, line) {
   ];
 }
 
-function arrivalMarkup(arrival) {
+function arrivalMarkup(arrival, approach) {
+  const distance = approach?.kilometers ?? null;
+  const status = approach ? (distance < 0.005 ? 'At station · timetable estimate'
+    : `About ${distance < 0.1 ? `${Math.max(10, Math.round(distance * 100) * 10)} m` : `${distance.toFixed(1)} km`} away along the track · ~${Math.ceil(approach.seconds / 60)} min`) : '';
   return `<p class="font-bold tabular-nums">${arrival.value}</p>
+    ${status ? `<p class="text-sm font-semibold text-[var(--positive)]">${status}</p>` : ''}
     <a href="${arrival.source}" class="text-xs underline text-[var(--muted-foreground)]">${arrival.note}</a>`;
 }
 
 function refreshTrainTimes() {
   if (!selectedStationId) return;
   const now = new Date();
+  const vehicles = scheduledTrainsAt(now);
   document.querySelectorAll('[data-next-line]').forEach(card => {
     const { nextLine, direction, nextDestination } = card.dataset;
-    const markup = arrivalMarkup(arrivalPresentation(selectedStationId, nextLine, direction, nextDestination, now));
+    const approach = approachingTrain(vehicles, selectedStationId, nextLine, direction, nextDestination);
+    const arrival = arrivalPresentation(selectedStationId, nextLine, direction, nextDestination, now);
+    if (approach?.seconds === 0) arrival.value = 'Due now';
+    const markup = arrivalMarkup(arrival, approach);
     if (card.innerHTML !== markup) card.innerHTML = markup;
   });
 }
@@ -1597,7 +1575,9 @@ function renderStationService() {
 window.setInterval(refreshTrainTimes, 15000);
 
 const sourcesDialog = document.getElementById('sourcesDialog');
-document.getElementById('openSources').addEventListener('click', () => sourcesDialog.showModal());
+for (const id of ['openSources', 'trainMapInfo']) {
+  document.getElementById(id).addEventListener('click', () => sourcesDialog.showModal());
+}
 document.getElementById('networkStatus').textContent = METRO_NETWORK.status;
 document.getElementById('sourceLinks').innerHTML = METRO_NETWORK.sources.map(source =>
   `<li><a href="${source.url}" class="underline text-[var(--link)]">${source.name}</a>
@@ -1669,12 +1649,7 @@ cityToggle.addEventListener('click', () => {
   cityToggle.setAttribute('aria-pressed', String(showCity));
 });
 
-// Camera & Speed controls
-document.getElementById('speedToggle').addEventListener('click', e => {
-  simSpeed = simSpeed === 1 ? 3 : 1;
-  e.target.textContent = `Speed: ${simSpeed}×`;
-});
-
+// Camera controls
 document.getElementById('resetCamera').addEventListener('click', () => {
   camera.targetX = 25;
   camera.targetY = 100;
