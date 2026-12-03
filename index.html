@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Noto+Sans+Kannada:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="metro.css?v=00908edd97c4">
+  <link rel="stylesheet" href="metro.css?v=4f7846d319e0">
 </head>
 <body data-mobile-view="home" class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-screen w-screen overflow-hidden select-none">
 
@@ -131,9 +131,12 @@
     </section>
     <section id="mobileExitFlow" aria-labelledby="mobileExitHeading">
       <h2 id="mobileExitHeading" tabindex="-1">Where are you getting off?</h2>
-      <div class="destination-field">
-        <input id="mobileExitSearch" type="text" aria-label="Search arrival stations"
-          aria-controls="mobileExitStations" autocomplete="off" placeholder="Search or browse stations">
+      <div class="search-bar-row">
+        <div class="destination-field">
+          <input id="mobileExitSearch" type="text" aria-label="Search arrival stations"
+            aria-controls="mobileExitStations" autocomplete="off" placeholder="Search or browse stations">
+        </div>
+        <button type="button" class="search-cancel" data-cancel-search="exit">Cancel</button>
       </div>
       <div id="mobileExitStations" class="station-options" hidden></div>
       <section id="mobileExitAnswer" tabindex="-1" aria-label="Exit gates" hidden>
@@ -269,17 +272,22 @@
           <span><strong>Use my location</strong><small>Start from the nearest station</small></span>
         </button>
         <p id="originStatus" role="status" class="text-xs text-[var(--muted-foreground)]" hidden></p>
+        <div class="origin-search-wrap">
+          <label for="originSearch" class="origin-search-label block text-sm font-semibold">Or search for a station</label>
+          <div class="search-bar-row">
+            <div class="destination-field">
+              <input id="originSearch" type="text" autocomplete="off" aria-controls="originResults"
+                placeholder="Search or browse stations">
+            </div>
+            <button type="button" class="search-cancel" data-cancel-search="origin">Cancel</button>
+          </div>
+          <div id="originResults" class="station-options" hidden></div>
+        </div>
         <section id="nearbyStations" class="nearby-stations" aria-labelledby="nearbyStationsHeading" hidden>
           <h3 id="nearbyStationsHeading" class="recent-trips-heading">Stations near you</h3>
           <div id="nearbyStationsList" class="nearby-stations-list"></div>
         </section>
         <section id="originRecentTrips" class="recent-trips" aria-label="Recent trips" hidden></section>
-        <label for="originSearch" class="block text-sm font-semibold">Or search for a station</label>
-        <div class="destination-field">
-          <input id="originSearch" type="text" autocomplete="off" aria-controls="originResults"
-            placeholder="Search or browse stations">
-        </div>
-        <div id="originResults" class="station-options" hidden></div>
       </section>
 
         <section id="stationOverview" aria-labelledby="stationArrivalHeading" class="rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2">
@@ -300,12 +308,15 @@
 
 
         <!-- Destination Selector -->
-        <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-2.5">
+        <div id="destinationCard" class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-2.5">
           <label for="destinationSearch" class="block text-sm font-semibold">Where do you want to go?</label>
-          <div class="destination-field">
-            <input id="destinationSearch" type="text" autocomplete="off" aria-controls="destinationResults"
-              placeholder="Search or browse stations">
-            <button id="clearDestination" type="button" aria-label="Clear destination" hidden>×</button>
+          <div class="search-bar-row">
+            <div class="destination-field">
+              <input id="destinationSearch" type="text" autocomplete="off" aria-controls="destinationResults"
+                placeholder="Search or browse stations">
+              <button id="clearDestination" type="button" aria-label="Clear destination" hidden>×</button>
+            </div>
+            <button type="button" class="search-cancel" data-cancel-search="destination">Cancel</button>
           </div>
           <div class="destination-meta">
             <div id="destinationLines" class="station-badges" aria-label="Destination lines"></div>
@@ -392,6 +403,6 @@
   <script src="timetable-data.js?v=5a4d80cac1ed" defer></script>
   <script src="timetable.js?v=1ab06a98ce87" defer></script>
   <script src="exits-data.js?v=fd4e4efc6f49" defer></script>
-  <script src="metro.js?v=6b3ddd7f896e" defer></script>
+  <script src="metro.js?v=34b2b8c86aa6" defer></script>
 </body>
 </html>

@@ -357,10 +357,24 @@ const smallLayout = window.matchMedia('(max-width: 639px)');
 
 function fitVisibleViewport() {
   if (!window.visualViewport || window.visualViewport.scale !== 1) return;
-  document.documentElement.style.setProperty('--app-height', `${window.visualViewport.height}px`);
+  document.documentElement.style.setProperty('--app-height', `${Math.round(window.visualViewport.height)}px`);
+  document.documentElement.style.setProperty('--app-top', `${Math.round(window.visualViewport.offsetTop)}px`);
 }
 window.visualViewport?.addEventListener('resize', fitVisibleViewport);
+window.visualViewport?.addEventListener('scroll', fitVisibleViewport);
 fitVisibleViewport();
+
+function enterMobileSearch(mode) {
+  if (!smallLayout.matches) return;
+  document.body.dataset.mobileSearch = mode;
+  fitVisibleViewport();
+}
+
+function exitMobileSearch() {
+  if (!document.body.dataset.mobileSearch) return;
+  delete document.body.dataset.mobileSearch;
+  fitVisibleViewport();
+}
 
 function overviewZoom() {
   return Math.max(0.22, Math.min(0.9, canvas.clientWidth / 1250, canvas.clientHeight / 730));
@@ -1464,6 +1478,7 @@ moveMapControls();
 let pendingMobileTrip = false;
 
 function showMobileView(view) {
+  exitMobileSearch();
   document.body.dataset.mobileView = view;
   document.getElementById('mapWorkspace').inert = view === 'home' || view === 'exit';
   // The drawer doubles as the "choose a starting station" panel until an origin exists.
@@ -2536,7 +2551,9 @@ const originPicker = bindStationPicker(quickSearch, document.getElementById('qui
 const originSearch = document.getElementById('originSearch');
 const tripOriginPicker = bindStationPicker(originSearch, document.getElementById('originResults'), {
   onChoose(id) {
+    exitMobileSearch();
     tripOriginPicker.close();
+    originSearch.blur();
     selectBoardingOrigin(id);
   }
 });
@@ -2545,8 +2562,10 @@ const destinationPicker = bindStationPicker(destinationSearch, document.getEleme
   exclude: () => selectedStationId,
   onClose: showDestination,
   onChoose(id) {
+    exitMobileSearch();
     chooseDestination(id);
-    if (!smallLayout.matches) destinationSearch.focus({ preventScroll: true });
+    if (smallLayout.matches) destinationSearch.blur();
+    else destinationSearch.focus({ preventScroll: true });
   }
 });
 
@@ -2575,7 +2594,9 @@ const mobileExitPicker = bindStationPicker(mobileExitSearch, document.getElement
   initialQuery: () => '',
   onChoose(id) {
     const station = STATIONS[id];
+    exitMobileSearch();
     mobileExitPicker.close();
+    mobileExitSearch.blur();
     mobileExitSearch.value = station.name;
     document.getElementById('mobileExitStationName').textContent = station.name;
     renderExitGates(station, stationExits(id), document.getElementById('mobileExitGates'),
@@ -2583,6 +2604,30 @@ const mobileExitPicker = bindStationPicker(mobileExitSearch, document.getElement
     mobileExitAnswer.hidden = false;
     mobileExitAnswer.focus();
   }
+});
+
+// Enter focused mobile search mode when typing so results stay visible above the virtual keyboard.
+const mobileSearchBindings = {
+  origin: { input: originSearch, picker: tripOriginPicker },
+  destination: { input: destinationSearch, picker: destinationPicker },
+  exit: { input: mobileExitSearch, picker: mobileExitPicker },
+};
+for (const [mode, { input, picker }] of Object.entries(mobileSearchBindings)) {
+  input.addEventListener('focus', () => {
+    if (!smallLayout.matches) return;
+    enterMobileSearch(mode);
+    picker.open();
+  });
+}
+document.querySelectorAll('[data-cancel-search]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const binding = mobileSearchBindings[btn.dataset.cancelSearch];
+    if (binding) {
+      binding.picker.close();
+      binding.input.blur();
+    }
+    exitMobileSearch();
+  });
 });
 
 document.getElementById('getOffTrain').addEventListener('click', () => {
