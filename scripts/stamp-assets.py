@@ -5,7 +5,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 index = root / "index.html"
-assets = ("metro.css", "metro.js", "network.js", "timetable.js", "timetable-data.js", "metro-icon.png")
+assets = ("metro.css", "metro.js", "network.js", "timetable.js", "timetable-data.js", "exits-data.js", "metro-icon.png")
 html = index.read_text()
 for asset in assets:
     version = hashlib.sha256((root / asset).read_bytes()).hexdigest()[:12]

@@ -28,9 +28,9 @@
     });
   </script>
   <link rel="icon" type="image/png" sizes="128x128" href="metro-icon.png?v=58db7a3e695d">
-  <link rel="stylesheet" href="metro.css?v=95fc3ffb4334">
+  <link rel="stylesheet" href="metro.css?v=cf50be6cf9d6">
 </head>
-<body data-mobile-view="map" class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-screen w-screen overflow-hidden select-none">
+<body data-mobile-view="home" class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-screen w-screen overflow-hidden select-none">
 
   <!-- Top Navigation / Controls Bar -->
   <header id="siteHeader" class="shrink-0 z-20 border-b border-[var(--border)] bg-[var(--card)]/95 glass-panel px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -92,6 +92,32 @@
     </div>
   </header>
 
+  <main id="mobileJourney" aria-label="Quick metro guide">
+    <section id="mobileJourneyHome" aria-label="Choose what you need">
+      <button id="boardTrain" class="journey-card" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 10h14M8 18l-2 3m10-3 2 3M9 14h.01M15 14h.01"/></svg>
+        <span><strong>Board a train</strong><small>Find your platform and train direction</small></span>
+      </button>
+      <button id="getOffTrain" class="journey-card" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4h7v16h-7M8 8l-4 4 4 4m-4-4h11"/></svg>
+        <span><strong>Get off a train</strong><small>Find exit gates and nearby landmarks</small></span>
+      </button>
+    </section>
+    <section id="mobileExitFlow" aria-labelledby="mobileExitHeading">
+      <h2 id="mobileExitHeading" tabindex="-1">Where are you getting off?</h2>
+      <div class="destination-field">
+        <input id="mobileExitSearch" type="text" aria-label="Search arrival stations"
+          aria-controls="mobileExitStations" autocomplete="off" placeholder="Search or browse stations">
+      </div>
+      <div id="mobileExitStations" class="station-options" hidden></div>
+      <section id="mobileExitAnswer" tabindex="-1" aria-label="Exit gates" hidden>
+        <h3 id="mobileExitStationName"></h3>
+        <div id="mobileExitGates"></div>
+        <p id="mobileExitSource" class="exit-popup-source"></p>
+      </section>
+    </section>
+  </main>
+
   <!-- Main Workspace: 3D Live Canvas + Inside-Station Platform Drawer -->
   <div id="mapWorkspace" class="relative flex-1 flex min-h-0 overflow-hidden">
 
@@ -124,7 +150,26 @@
           <span>Use my location</span>
         </button>
         <p id="locationStatus" role="status" class="hidden mt-2 max-w-xs rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs shadow-md"></p>
+        <!-- Moved under the search bar on phones. -->
+        <section id="recentTrips" class="recent-trips" aria-label="Recent trips" hidden></section>
       </div>
+
+      <!-- Exit gate popup, anchored to the selected station -->
+      <section id="exitPopup" class="exit-popup" role="dialog" aria-labelledby="exitPopupTitle" hidden>
+        <header class="exit-popup-head">
+          <div class="min-w-0">
+            <p id="exitPopupKicker" class="exit-popup-kicker">Exit gates</p>
+            <h2 id="exitPopupTitle" class="exit-popup-title">—</h2>
+          </div>
+          <button type="button" id="closeExitPopup" class="exit-popup-close" aria-label="Close exit gates">×</button>
+        </header>
+        <div id="exitPopupBody" class="exit-popup-body"></div>
+        <p id="exitPopupSource" class="exit-popup-source"></p>
+        <div id="exitPopupActions" class="exit-popup-actions" hidden>
+          <button type="button" id="exitBackToTrip" hidden>← Back to trip</button>
+          <button type="button" id="exitStartHere" hidden>Start from here</button>
+        </div>
+      </section>
 
       <!-- Hover Tooltip for Trains & Stations -->
       <div id="mapTooltip" class="hidden pointer-events-none absolute z-20 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 glass-panel shadow-lg text-xs max-w-xs"></div>
@@ -171,6 +216,7 @@
           <p id="drawerStationMeta" class="text-xs text-[var(--muted-foreground)] mt-0.5">—</p>
         </div>
         <div class="flex shrink-0 items-center gap-0.5">
+        <button id="changeOrigin" type="button" aria-label="Change starting station">Change</button>
         <button id="closeDrawer" class="p-1.5 rounded-lg hover:bg-[var(--accent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors shrink-0" aria-label="Close station view">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
@@ -180,16 +226,26 @@
       <!-- Mobile Trip tab before an origin is chosen -->
       <section id="tripOrigin" aria-labelledby="tripOriginHeading">
         <div>
-          <h2 id="tripOriginHeading" tabindex="-1" class="text-lg font-bold tracking-tight">Plan a trip</h2>
+          <h2 id="tripOriginHeading" tabindex="-1" class="text-lg font-bold tracking-tight">Where are you boarding?</h2>
           <p class="text-sm text-[var(--muted-foreground)]">Choose the station you're starting from.</p>
         </div>
-        <label for="originSearch" class="block text-sm font-semibold">Starting station</label>
+        <button id="originLocate" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
+          </svg>
+          <span><strong>Use my location</strong><small>Start from the nearest station</small></span>
+        </button>
+        <p id="originStatus" role="status" class="text-xs text-[var(--muted-foreground)]" hidden></p>
+        <section id="nearbyStations" class="nearby-stations" aria-labelledby="nearbyStationsHeading" hidden>
+          <h3 id="nearbyStationsHeading" class="recent-trips-heading">Stations near you</h3>
+          <div id="nearbyStationsList" class="nearby-stations-list"></div>
+        </section>
+        <section id="originRecentTrips" class="recent-trips" aria-label="Recent trips" hidden></section>
+        <label for="originSearch" class="block text-sm font-semibold">Or search for a station</label>
         <div class="destination-field">
           <input id="originSearch" type="text" autocomplete="off" aria-controls="originResults"
             placeholder="Search or browse stations">
         </div>
-        <button id="originLocate" type="button">Use my location</button>
-        <p id="originStatus" role="status" class="text-xs text-[var(--muted-foreground)]" hidden></p>
         <div id="originResults" class="station-options" hidden></div>
       </section>
 
@@ -212,7 +268,10 @@
               placeholder="Search or browse stations">
             <button id="clearDestination" type="button" aria-label="Clear destination" hidden>×</button>
           </div>
-          <div id="destinationLines" class="station-badges" aria-label="Destination lines"></div>
+          <div class="destination-meta">
+            <div id="destinationLines" class="station-badges" aria-label="Destination lines"></div>
+            <button id="returnTrip" type="button" hidden>⇄ Return trip</button>
+          </div>
           <div id="destinationResults" class="station-options" hidden></div>
           <div id="popularDestinations" class="flex flex-wrap items-center gap-1.5"></div>
         </div>
@@ -224,7 +283,7 @@
           <summary>Station details and all departures</summary>
         <div class="space-y-1 text-sm">
           <a id="stationMapLink" class="underline text-[var(--link)]" href="https://www.openstreetmap.org/">Station location on OpenStreetMap</a>
-          <p id="stationEntrances" class="text-[var(--muted-foreground)]" hidden></p>
+          <button type="button" id="showExitGates" aria-controls="exitPopup" aria-expanded="false" class="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm font-semibold">Exit gates</button>
           <button type="button" id="viewTimetable" class="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm font-semibold">View station timetable</button>
         </div>
 
@@ -246,11 +305,11 @@
     </div>
   </footer>
   <nav id="mobileNavigation" aria-label="Metro tools">
-    <button type="button" id="mobileMapView" aria-current="page">
+    <button type="button" id="mobileMapView">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/></svg>
       Map
     </button>
-    <button type="button" id="mobileTripView">
+    <button type="button" id="mobileTripView" aria-current="page">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="6" cy="17" r="2"/><circle cx="18" cy="7" r="2"/><path d="M8 17h7a4 4 0 0 0 0-8H9a2 2 0 1 1 0-4h4"/></svg>
       Trip
     </button>
@@ -292,7 +351,8 @@
 
   <script src="network.js?v=373bea3913a5" defer></script>
   <script src="timetable-data.js?v=5a4d80cac1ed" defer></script>
-  <script src="timetable.js?v=9b4291aa7038" defer></script>
-  <script src="metro.js?v=ea1c4d4547f8" defer></script>
+  <script src="timetable.js?v=1ab06a98ce87" defer></script>
+  <script src="exits-data.js?v=fd4e4efc6f49" defer></script>
+  <script src="metro.js?v=4a1ebfad32d4" defer></script>
 </body>
 </html>

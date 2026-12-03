@@ -86,20 +86,19 @@ for (const [lineId, ids] of Object.entries(METRO_NETWORK.lines)) {
 }
 Object.values(STATIONS).forEach(station => { station.interchange = station.lines.length > 1; });
 
-function findNearestMappedStation(latitude, longitude) {
+// Straight-line stations closest to a point, nearest first.
+function nearestMappedStations(latitude, longitude, count = 1) {
   const radians = Math.PI / 180;
-  let stationId;
-  let shortest = Infinity;
-  for (const station of Object.values(STATIONS)) {
-    const distance = Math.sin((station.latitude - latitude) * radians / 2) ** 2
+  return Object.values(STATIONS).map(station => {
+    const h = Math.sin((station.latitude - latitude) * radians / 2) ** 2
       + Math.cos(latitude * radians) * Math.cos(station.latitude * radians)
       * Math.sin((station.longitude - longitude) * radians / 2) ** 2;
-    if (distance < shortest) {
-      shortest = distance;
-      stationId = station.id;
-    }
-  }
-  return { id: stationId, distanceKm: 12742 * Math.asin(Math.sqrt(Math.min(1, shortest))) };
+    return { id: station.id, distanceKm: 12742 * Math.asin(Math.sqrt(Math.min(1, h))) };
+  }).sort((a, b) => a.distanceKm - b.distanceKm).slice(0, count);
+}
+
+function findNearestMappedStation(latitude, longitude) {
+  return nearestMappedStations(latitude, longitude, 1)[0];
 }
 
 const PLANNED_CORRIDORS = METRO_NETWORK.planned.map(({ color, paths }) => ({
@@ -674,7 +673,7 @@ function tick(now) {
     lastTrainUpdate = now;
   }
 
-  drawScene();
+  if (canvas.width && canvas.height) drawScene();
   requestAnimationFrame(tick);
 }
 
@@ -1017,7 +1016,9 @@ function drawScene() {
     ctx.stroke();
 
     const isHub = keyHubs.has(s.id);
-    if (visibleByFilter && (isHighlighted || isHovered || inRoute || isHub || camera.zoom > 1.2)) {
+    // The exit popup names the station, and its gate badges would cover the canvas label.
+    const labelledByPopup = s.id === exitPopupStationId && !exitPopup.hidden && stationExits(s.id).length > 0;
+    if (visibleByFilter && !labelledByPopup && (isHighlighted || isHovered || inRoute || isHub || camera.zoom > 1.2)) {
       const priority = isHighlighted ? 4 : isHovered ? 3 : s.interchange ? 2 : isHub ? 1 : 0;
       labels.push({ s, sp, radius, stationLine, isHighlighted, priority });
     }
@@ -1057,6 +1058,74 @@ function drawScene() {
     ctx.textBaseline = 'middle';
     ctx.fillText(text, sp.sx, box.top + 9.5);
   }
+  drawExitGates();
+  positionExitPopup();
+}
+
+// Gate badges sit on a ring around the selected station, each in the compass
+// direction of the real entrance (entrances are too close to the pin to draw to scale).
+function exitGateRing(station) {
+  const gates = stationExits(station.id);
+  const screen = station._screen;
+  if (!gates.length || !screen) return [];
+  const radius = 30 * Math.max(0.9, Math.min(1.3, camera.zoom));
+  const angles = gates.map(gate => {
+    const pos = mapPosition(gate.lat, gate.lon);
+    const p = project(station.x + (pos.x - station.x) * 40, station.y + (pos.y - station.y) * 40, station.z);
+    return Math.atan2(p.sy - screen.y, p.sx - screen.x);
+  });
+  // Spread gates that point the same way so their badges never overlap.
+  const order = angles.map((angle, index) => ({ angle, index })).sort((a, b) => a.angle - b.angle);
+  const minGap = Math.min(0.62, (Math.PI * 2) / gates.length);
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 1; i < order.length; i++) {
+      const gap = order[i].angle - order[i - 1].angle;
+      if (gap < minGap) {
+        const push = (minGap - gap) / 2;
+        order[i - 1].angle -= push;
+        order[i].angle += push;
+      }
+    }
+  }
+  const spread = [];
+  order.forEach(({ angle, index }) => { spread[index] = angle; });
+  return gates.map((gate, index) => ({
+    gate,
+    x: screen.x + Math.cos(spread[index]) * radius,
+    y: screen.y + Math.sin(spread[index]) * radius,
+  }));
+}
+
+function drawExitGates() {
+  const station = exitPopupStationId && STATIONS[exitPopupStationId];
+  if (!station || exitPopup.hidden) return;
+  const line = LINES[station.lines[0]];
+  ctx.save();
+  for (const { gate, x, y } of exitGateRing(station)) {
+    const active = exitGateKey(gate) === activeExitGate;
+    const r = active ? 11 : 9;
+    ctx.beginPath();
+    ctx.moveTo(station._screen.x, station._screen.y);
+    ctx.lineTo(x, y);
+    ctx.strokeStyle = active ? line.color : `${line.color}88`;
+    ctx.lineWidth = active ? 2.2 : 1.4;
+    ctx.setLineDash(active ? [] : [3, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = active ? line.color : theme.card;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = active ? theme.fg : line.color;
+    ctx.stroke();
+    ctx.fillStyle = active ? (line.id === 'purple' || line.id === 'pink' ? '#ffffff' : '#0b101b') : theme.fg;
+    ctx.font = `700 ${active ? 11 : 10}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(gate.gate || '?', x, y + 0.5);
+  }
+  ctx.restore();
 }
 
 // =========================================================================
@@ -1211,7 +1280,10 @@ canvas.addEventListener('pointerup', event => {
   mapPointers.delete(event.pointerId);
   if (!tap) return;
   const stationId = stationAt(point.x, point.y, event.pointerType === 'touch' ? 24 : 18);
-  if (stationId) selectStation(stationId);
+  if (!stationId) return;
+  // With a trip planned, a tap answers "how do I get out here?"; the popup offers "Start a trip from" too.
+  if (selectedDestId && activeRouteLegs?.length && stationId !== selectedStationId) showStationExits(stationId);
+  else selectStation(stationId);
 });
 
 for (const event of ['pointercancel', 'lostpointercapture']) {
@@ -1237,16 +1309,20 @@ const mapExtraControls = document.getElementById('mapExtraControls');
 
 function moveMapControls() {
   document.getElementById(smallLayout.matches ? 'mobileMapOptions' : 'desktopMapOptions').append(mapExtraControls);
+  // Phones show recent trips right under the search bar; desktop keeps them under "Use my location".
+  document.getElementById(smallLayout.matches ? 'mapSearch' : 'locationControl')
+    .append(document.getElementById('recentTrips'));
 }
 moveMapControls();
 let pendingMobileTrip = false;
 
 function showMobileView(view) {
   document.body.dataset.mobileView = view;
+  document.getElementById('mapWorkspace').inert = view === 'home' || view === 'exit';
   // The drawer doubles as the "choose a starting station" panel until an origin exists.
   if (view === 'map' && !selectedStationId) drawer.classList.add('hidden');
   if (view === 'map' || selectedStationId) delete document.body.dataset.tripOrigin;
-  if (view === 'trip') {
+  if (view !== 'map') {
     mapSettings.open = false;
     mobileTripView.setAttribute('aria-current', 'page');
     mobileMapView.removeAttribute('aria-current');
@@ -1264,8 +1340,8 @@ function planMobileTrip() {
     showMobileView('trip');
     originSearch.value = '';
     document.getElementById('tripOriginHeading').focus({ preventScroll: true });
-    // Open the list after this click finishes, or the picker's outside-click handler closes it.
-    setTimeout(() => tripOriginPicker.open());
+    // Lead with location and nearby stations; the full A–Z list opens when the rider taps search.
+    refreshNearbyQuietly();
     return;
   }
   showMobileView('trip');
@@ -1275,14 +1351,20 @@ function planMobileTrip() {
 
 mobileMapView.addEventListener('click', () => {
   pendingMobileTrip = false;
+  exitReturnToTrip = false;
+  if (!exitPopup.hidden) updateExitPopupActions();
   showMobileView('map');
 });
-mobileTripView.addEventListener('click', planMobileTrip);
+mobileTripView.addEventListener('click', () => {
+  pendingMobileTrip = false;
+  showMobileView('home');
+  document.getElementById('boardTrain').focus();
+});
 document.getElementById('mobilePlanTrip').addEventListener('click', planMobileTrip);
 smallLayout.addEventListener('change', () => {
   moveMapControls();
   pendingMobileTrip = false;
-  showMobileView('map');
+  showMobileView(smallLayout.matches ? 'home' : 'map');
 });
 
 const destinationSearch = document.getElementById('destinationSearch');
@@ -1301,6 +1383,7 @@ function showDestination() {
   destinationSearch.value = station?.name ?? '';
   destinationLines.innerHTML = station ? station.lines.map(lineId => stationBadge(lineId)).join('') : '';
   clearDestination.hidden = !station;
+  document.getElementById('returnTrip').hidden = !station;
 }
 
 function chooseDestination(id) {
@@ -1308,6 +1391,7 @@ function chooseDestination(id) {
   selectedDestId = id;
   destinationPicker.close();
   updatePlatformGuidance();
+  if (id && activeRouteLegs?.length) saveRecentTrip(selectedStationId, id);
   if (smallLayout.matches && id) {
     document.getElementById('platformResult').focus({ preventScroll: true });
     stationBody.scrollTop = 0;
@@ -1341,19 +1425,245 @@ function selectStation(stationId) {
   document.getElementById('drawerStationName').focus({ preventScroll: true });
   const mapLink = document.getElementById('stationMapLink');
   mapLink.href = `https://www.openstreetmap.org/?mlat=${st.latitude}&mlon=${st.longitude}#map=17/${st.latitude}/${st.longitude}`;
-  const entrances = document.getElementById('stationEntrances');
-  entrances.hidden = !st.entrances?.length;
-  entrances.textContent = st.entrances?.length ? `Mapped entrances (community data): ${st.entrances.join(', ')}` : '';
+  const exitCount = stationExits(stationId).length;
+  document.getElementById('showExitGates').textContent = exitCount
+    ? `Show ${exitCount} exit gate${exitCount === 1 ? '' : 's'} on map` : 'Exit gates';
 
   document.getElementById('drawerLineBadges').innerHTML = st.lines.map(lineId => stationBadge(lineId)).join('');
   if (selectedDestId === stationId) selectedDestId = '';
   destinationPicker.close();
-  popularDestinations.querySelectorAll('button').forEach(button => {
-    button.hidden = button.dataset.station === stationId;
-  });
+  renderDestinationShortcuts();
+  renderRecentTrips();
   updatePlatformGuidance();
   renderStationService();
+  openExitPopup(stationId);
 }
+
+// =========================================================================
+// 6b. EXIT GATE POPUP (anchored to the selected station on the map)
+// =========================================================================
+const exitPopup = document.getElementById('exitPopup');
+const exitPopupBody = document.getElementById('exitPopupBody');
+const exitsData = typeof STATION_EXITS === 'object' ? STATION_EXITS : { stations: {} };
+let exitPopupStationId = null;
+let activeExitGate = null;
+
+function stationExits(stationId) {
+  return exitsData.stations[stationId] || [];
+}
+
+function exitGateKey(gate) {
+  return gate.gate || `${gate.lat},${gate.lon}`;
+}
+
+function escapeText(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+}
+
+function walkLink(gate, landmark) {
+  const params = new URLSearchParams({ api: '1', origin: `${gate.lat},${gate.lon}`, travelmode: 'walking' });
+  params.set('destination', landmark ? `${landmark.lat},${landmark.lon}` : `${gate.lat},${gate.lon}`);
+  return `https://www.google.com/maps/dir/?${params}`;
+}
+
+function formatMeters(m) {
+  return m < 1000 ? `${Math.max(10, m)} m` : `${(m / 1000).toFixed(1)} km`;
+}
+
+function exitGateMarkup(gate, line, mapInteractive) {
+  const gateName = escapeText(gate.gate ? `Gate ${gate.gate}` : 'Unlettered entrance');
+  const title = gate.label ? `${gate.label}` : `${gate.side} side`;
+  const meta = [gate.label ? `${gate.side} side` : '', gate.roads?.length ? `on ${gate.roads.join(' / ')}` : '']
+    .filter(Boolean).join(' · ');
+  const access = gate.wheelchair === 'yes' ? '<span class="exit-chip exit-chip--access" title="Step-free access mapped">♿ Step-free</span>'
+    : gate.wheelchair === 'limited' ? '<span class="exit-chip exit-chip--access" title="Limited step-free access mapped">♿ Limited</span>' : '';
+  const unconfirmed = gate.inferred
+    ? '<span class="exit-chip" title="This entrance has no gate letter in map data; the letter is only for this map">Letter unconfirmed</span>' : '';
+  const landmarks = (gate.landmarks || []).map(item =>
+    `<li><a href="${escapeText(walkLink(gate, item))}" target="_blank" rel="noopener" title="Walking directions from ${gateName}">
+      <span class="exit-landmark-name">${escapeText(item.name)}</span>
+      <span class="exit-landmark-meta">${escapeText(item.kind)} · ${formatMeters(item.m)}</span>
+    </a></li>`).join('');
+  return `<li class="exit-gate" ${mapInteractive ? `data-gate="${escapeText(exitGateKey(gate))}" tabindex="0"` : ''}>
+    <span class="exit-gate-badge" style="--gate-color:${line.color}">${escapeText(gate.gate || '?')}</span>
+    <div class="exit-gate-copy">
+      <p class="exit-gate-title">${gateName} · ${escapeText(title)}</p>
+      ${meta ? `<p class="exit-gate-meta">${escapeText(meta)}</p>` : ''}
+      ${access || gate.note || unconfirmed ? `<p class="exit-gate-flags">${access}${unconfirmed}${gate.note ? `<span class="exit-chip">${escapeText(gate.note)}</span>` : ''}</p>` : ''}
+      ${landmarks ? `<ul class="exit-landmarks" aria-label="Landmarks near ${gateName}">${landmarks}</ul>` : ''}
+    </div>
+  </li>`;
+}
+
+function renderExitGates(station, gates, body, source, mapInteractive = false) {
+  const line = LINES[station.lines[0]];
+  body.style.setProperty('--gate-color', line.color);
+  body.innerHTML = gates.length
+    ? `<ol class="exit-gate-list">${gates.map(gate => exitGateMarkup(gate, line, mapInteractive)).join('')}</ol>`
+    : `<p class="exit-empty">Exit gates for this station are not mapped yet.${station.entrances?.length
+        ? ` Community data lists ${escapeText(station.entrances.length)} entrance${station.entrances.length === 1 ? '' : 's'}.` : ''}
+        Follow the station's exit signage.</p>`;
+  source.textContent = gates.length
+    ? `OpenStreetMap and reviewed entrance sources, checked ${exitsData.checked}. Confirm with station signage.` : '';
+}
+
+function openExitPopup(stationId) {
+  const station = STATIONS[stationId];
+  if (!station) return;
+  exitPopupStationId = stationId;
+  activeExitGate = null;
+  const gates = stationExits(stationId);
+  document.getElementById('exitPopupTitle').textContent = station.name;
+  const gateCount = gates.length ? `${gates.length} exit gate${gates.length === 1 ? '' : 's'}` : 'Exit gates';
+  document.getElementById('exitPopupKicker').textContent = stationId === selectedDestId && stationId !== selectedStationId
+    ? `Your stop · ${gateCount}` : gateCount;
+  updateExitPopupActions();
+  renderExitGates(station, gates, exitPopupBody, document.getElementById('exitPopupSource'), true);
+  exitPopupBody.scrollTop = 0;
+  exitPopup.hidden = false;
+  document.getElementById('showExitGates').setAttribute('aria-expanded', 'true');
+  positionExitPopup();
+  keepStationAbovePopup(station);
+  requestAnimationFrame(() => exitPopup.classList.add('is-open'));
+}
+
+// When the popup is docked along the bottom, aim the camera so the station
+// lands in the uncovered space above it instead of underneath the card.
+function keepStationAbovePopup(station) {
+  if (!exitPopup.classList.contains('is-docked')) return;
+  const h = canvas.parentElement.clientHeight;
+  const covered = exitPopup.offsetHeight + 12;
+  const lift = Math.max(0, covered / 2 + 16);
+  if (lift >= h / 2) return;
+  const ry = -lift / (camera.targetTilt * camera.targetZoom);
+  camera.targetX = station.x - ry * Math.sin(camera.targetRot);
+  camera.targetY = station.y - ry * Math.cos(camera.targetRot);
+}
+
+function closeExitPopup() {
+  exitPopup.classList.remove('is-open');
+  exitPopup.hidden = true;
+  exitPopupStationId = null;
+  activeExitGate = null;
+  document.getElementById('showExitGates').setAttribute('aria-expanded', 'false');
+  if (exitReturnToTrip && smallLayout.matches) showMobileView('trip');
+  exitReturnToTrip = false;
+}
+
+// Exit gates for any station, such as the stop where the rider gets off, without changing the trip.
+let exitReturnToTrip = false;
+function showStationExits(stationId, { fromTrip = false } = {}) {
+  const station = STATIONS[stationId];
+  if (!station) return;
+  if (activeLineFilter !== 'all' && !station.lines.includes(activeLineFilter)) {
+    document.querySelector('.line-filter[data-line="all"]').click();
+  }
+  exitReturnToTrip = fromTrip && smallLayout.matches;
+  if (smallLayout.matches) showMobileView('map');
+  camera.targetX = station.x;
+  camera.targetY = station.y;
+  camera.overview = false;
+  camera.targetZoom = Math.max(smallLayout.matches ? 0.9 : 1.35, camera.targetZoom);
+  openExitPopup(stationId);
+  document.getElementById('closeExitPopup').focus({ preventScroll: true });
+}
+
+function updateExitPopupActions() {
+  const back = document.getElementById('exitBackToTrip');
+  const startHere = document.getElementById('exitStartHere');
+  back.hidden = !(exitReturnToTrip && smallLayout.matches);
+  startHere.hidden = !exitPopupStationId || exitPopupStationId === selectedStationId;
+  if (!startHere.hidden) startHere.setAttribute('aria-label', `Start a trip from ${STATIONS[exitPopupStationId].name}`);
+  document.getElementById('exitPopupActions').hidden = back.hidden && startHere.hidden;
+}
+
+// Keep the popup beside the station pin as the camera eases, pans and zooms.
+let exitPopupPlacement = '';
+function positionExitPopup() {
+  const station = exitPopupStationId && STATIONS[exitPopupStationId];
+  if (!station || exitPopup.hidden) return;
+  const container = canvas.parentElement;
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  const docked = smallLayout.matches || w < 560;
+  exitPopup.classList.toggle('is-docked', docked);
+  if (docked) {
+    exitPopup.style.transform = '';
+    return;
+  }
+  const screen = station._screen;
+  if (!screen) return;
+  const pw = exitPopup.offsetWidth;
+  const ph = exitPopup.offsetHeight;
+  const gap = 48;
+  const margin = 12;
+  const right = screen.x + gap + pw <= w - margin;
+  const left = !right && screen.x - gap - pw >= margin;
+  const x = right ? screen.x + gap : left ? screen.x - gap - pw : Math.min(w - pw - margin, Math.max(margin, screen.x - pw / 2));
+  const y = right || left
+    ? Math.min(h - ph - margin, Math.max(margin, screen.y - ph / 2))
+    : (screen.y + gap + ph <= h - margin ? screen.y + gap : Math.max(margin, screen.y - gap - ph));
+  const placement = right ? 'right' : left ? 'left' : 'below';
+  if (placement !== exitPopupPlacement) {
+    exitPopup.dataset.placement = placement;
+    exitPopupPlacement = placement;
+  }
+  const arrowY = Math.min(ph - 18, Math.max(18, screen.y - y));
+  exitPopup.style.setProperty('--arrow-y', `${arrowY}px`);
+  exitPopup.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+
+function setActiveExitGate(gate) {
+  activeExitGate = gate;
+  exitPopupBody.querySelectorAll('.exit-gate').forEach(item => {
+    item.classList.toggle('is-active', item.dataset.gate === gate);
+  });
+}
+
+exitPopupBody.addEventListener('pointerover', event => {
+  const item = event.target.closest('.exit-gate');
+  if (item) setActiveExitGate(item.dataset.gate);
+});
+exitPopupBody.addEventListener('pointerleave', () => setActiveExitGate(null));
+exitPopupBody.addEventListener('focusin', event => {
+  const item = event.target.closest('.exit-gate');
+  if (item) setActiveExitGate(item.dataset.gate);
+});
+exitPopupBody.addEventListener('click', event => {
+  const item = event.target.closest('.exit-gate');
+  if (item && !event.target.closest('a')) setActiveExitGate(item.dataset.gate);
+});
+document.getElementById('closeExitPopup').addEventListener('click', () => {
+  const backToTrip = exitReturnToTrip;
+  closeExitPopup();
+  if (!backToTrip) canvas.focus({ preventScroll: true });
+});
+document.getElementById('exitBackToTrip').addEventListener('click', () => closeExitPopup());
+document.getElementById('exitStartHere').addEventListener('click', () => {
+  const id = exitPopupStationId;
+  exitReturnToTrip = false;
+  if (id) selectStation(id);
+  if (smallLayout.matches) planMobileTrip();
+});
+// Any station named in the trip card (transfer, last stop, stops list) opens its exit gates.
+document.getElementById('platformResult').addEventListener('click', event => {
+  const button = event.target.closest('[data-exits]');
+  if (button) showStationExits(button.dataset.exits, { fromTrip: true });
+});
+document.getElementById('showExitGates').addEventListener('click', () => {
+  if (!selectedStationId) return;
+  if (exitPopupStationId === selectedStationId && !exitPopup.hidden) closeExitPopup();
+  else {
+    if (smallLayout.matches) showMobileView('map');
+    openExitPopup(selectedStationId);
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !exitPopup.hidden && exitPopup.contains(document.activeElement)) {
+    closeExitPopup();
+    canvas.focus({ preventScroll: true });
+  }
+});
 
 function updatePlatformGuidance() {
   const container = document.getElementById('platformResult');
@@ -1386,28 +1696,37 @@ function updatePlatformGuidance() {
     return `${count} ${unit}${count === 1 ? '' : 's'}`;
   }
 
+  // Platform numbers are shown only when verified; otherwise riders follow the direction signs.
   function platformNote(leg) {
     return leg.platform
       ? `<a class="underline" href="${leg.platform.source}">Platform ${leg.platform.number}</a>`
-      : 'Check station signs for the platform';
+      : `Platform signed <strong>“Towards ${leg.towards}”</strong>`;
+  }
+
+  function exitButton(stationId, label) {
+    const count = stationExits(stationId).length;
+    return `<button type="button" class="trip-exit-button" data-exits="${stationId}">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>
+      <span class="trip-exit-copy"><strong>${label}</strong>
+        <small>${count ? `${countLabel(count, 'exit gate')} with nearby landmarks` : 'Gate letters not mapped yet'}</small></span>
+      <span aria-hidden="true" class="trip-exit-chevron">›</span>
+    </button>`;
   }
 
   let html = `
     <!-- HERO PLATFORM ANSWER CARD -->
-    <div class="trip-boarding rounded-xl border-2 p-4 space-y-3 shadow-sm" style="border-color: ${line.color}; background: linear-gradient(135deg, ${line.color}18, transparent 70%);">
+    <div class="trip-boarding rounded-xl border-2 p-4 space-y-3 shadow-sm" style="--line-color:${line.color}; border-color: ${line.color}; background: linear-gradient(135deg, ${line.color}18, transparent 70%);">
       <div class="flex items-center justify-between gap-2">
-        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide text-white" style="background:${line.color}">
-          ${line.name}
-        </span>
+        <span class="trip-kicker">Your platform</span>
         <span class="text-xs font-medium text-[var(--muted-foreground)]">${countLabel(totalStops, 'stop')} · ${countLabel(legs.length - 1, 'transfer')}</span>
       </div>
 
-      <div class="flex items-baseline justify-between gap-2">
-        <div>
-          <div class="text-xl font-extrabold tracking-tight">${firstLeg.towards}</div>
-          <div class="text-sm font-semibold mt-0.5 flex items-center gap-1.5" style="color: color-mix(in srgb, ${line.color} 50%, var(--foreground))">
-            <span>${platformNote(firstLeg)}</span>
-          </div>
+      <div class="trip-platform">
+        <span class="trip-platform-arrow" aria-hidden="true">→</span>
+        <div class="min-w-0">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[0.7rem] font-bold uppercase tracking-wide text-white" style="background:${line.color}">${line.name}</span>
+          <div class="trip-platform-towards">Towards ${firstLeg.towards}</div>
+          <div class="trip-platform-note">${platformNote(firstLeg)}</div>
         </div>
       </div>
 
@@ -1418,63 +1737,49 @@ function updatePlatformGuidance() {
       </div>
 
       <div class="boarding-sign-detail rounded-lg bg-[var(--background)]/80 border border-[var(--border)] px-3 py-2 text-xs leading-relaxed">
-        
         Follow signs for <strong>"Towards ${firstLeg.towards}"</strong>.
         ${legs.length === 1
           ? `<strong>${destStation.name}</strong> is <strong>${countLabel(firstLeg.stops, 'stop')}</strong> in this direction.`
           : `Ride <strong>${countLabel(firstLeg.stops, 'stop')}</strong> and get off at <strong>${STATIONS[firstLeg.stations[firstLeg.stations.length - 1]].name}</strong> to interchange.`
         }
       </div>
-
-    </div>
   `;
 
-  // Multi-leg Interchange Breakdown OR Same-line Stops Preview
-  if (legs.length > 1) {
-    html += `<details class="trip-detail rounded-xl border border-[var(--border)] bg-[var(--background)] px-3.5">
-      <summary>Journey and transfers</summary>
-      <div class="space-y-2.5">`;
+  // Every step stays visible: each change of train names the platform to look for next.
+  html += `<ol class="trip-steps" aria-label="Journey steps">`;
+  legs.forEach((leg, idx) => {
+    const l = LINES[leg.lineId];
+    const alightId = leg.stations.at(-1);
+    const last = idx === legs.length - 1;
+    html += `<li class="trip-step" style="--line-color:${l.color}">
+      <span class="trip-step-dot" aria-hidden="true"></span>
+      <div class="min-w-0">
+        <p class="trip-step-title">${idx === 0 ? `Board at ${STATIONS[leg.stations[0]].name}` : `Change at ${STATIONS[leg.stations[0]].name}`}</p>
+        <p class="trip-step-line">${l.name} · ${idx === 0 ? `towards ${leg.towards}` : platformNote(leg)}</p>
+        <p class="trip-step-meta">${countLabel(leg.stops, 'stop')} · ${last ? 'Get off at' : 'Change at'}
+          <button type="button" class="trip-stop-link" data-exits="${alightId}">${STATIONS[alightId].name}</button></p>
+      </div>
+    </li>`;
+  });
+  html += `</ol>
+      ${exitButton(selectedDestId, `Exit gates at ${destStation.name}`)}
+    </div>`;
 
-    legs.forEach((leg, idx) => {
-      const l = LINES[leg.lineId];
-      const fromName = STATIONS[leg.stations[0]].name;
-      const toName = STATIONS[leg.stations[leg.stations.length - 1]].name;
-      html += `
-        <div class="flex gap-2.5">
-          <div class="flex flex-col items-center pt-1">
-            <span class="w-3 h-3 rounded-full shrink-0" style="background:${l.color}"></span>
-            ${idx < legs.length - 1 ? '<span class="w-0.5 flex-1 bg-[var(--border)] my-1"></span>' : ''}
-          </div>
-          <div class="text-xs space-y-0.5 pb-1 min-w-0">
-            <div class="font-semibold text-[var(--foreground)]">
-              ${idx + 1}. Board ${l.name} at ${fromName}
-            </div>
-            <div class="font-medium" style="color:${l.color}">
-              Towards ${leg.towards} · ${platformNote(leg)}
-            </div>
-            <div class="text-[var(--muted-foreground)]">
-              ${countLabel(leg.stops, 'stop')} · Alight at <strong class="text-[var(--foreground)]">${toName}</strong>
-            </div>
-          </div>
-        </div>
-      `;
-    });
-    html += `</div></details>`;
-  } else {
-    // Show compact stop-by-stop strip
-    const stopsList = firstLeg.stations.map((sid, i) => {
-      const isEnd = i === 0 || i === firstLeg.stations.length - 1;
-      return `<span class="inline-flex items-center gap-1 ${isEnd ? 'font-semibold text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}">
-        ${STATIONS[sid].name}${i < firstLeg.stations.length - 1 ? ' <span class="opacity-40">→</span>' : ''}
-      </span>`;
-    }).join(' ');
-    html += `
-      <details class="trip-detail rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-sm leading-relaxed">
-        <summary>Stops along the way</summary>
-        <div class="pb-3">${stopsList}</div>
-      </details>
-    `;
-  }
+  // Stop-by-stop list: tap any stop to see its exit gates.
+  const stopsList = legs.flatMap((leg, legIndex) => leg.stations.slice(legIndex === 0 ? 0 : 1).map(sid => ({ sid, lineId: leg.lineId })))
+    .map(({ sid, lineId }, i, all) => {
+      const isEnd = i === 0 || i === all.length - 1;
+      return `<li><button type="button" class="trip-stop ${isEnd ? 'is-end' : ''}" data-exits="${sid}" style="--line-color:${LINES[lineId].color}">
+        <span class="trip-stop-dot" aria-hidden="true"></span><span>${STATIONS[sid].name}</span>
+        <span class="trip-stop-exits">${stationExits(sid).length ? 'Exits ›' : ''}</span>
+      </button></li>`;
+    }).join('');
+  html += `
+    <details class="trip-detail rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-sm leading-relaxed">
+      <summary>Stops along the way · tap a stop for its exits</summary>
+      <ol class="trip-stops">${stopsList}</ol>
+    </details>
+  `;
 
   html += `      <details class="train-illustration rounded-xl border border-[var(--border)] bg-[var(--background)] px-3">
         <summary>Train illustration</summary>
@@ -1621,11 +1926,10 @@ function renderTimetable() {
     timetableRowsView.textContent = 'Choose a station to view its timetable.';
     return;
   }
-  const weekday = serviceDay(date).getUTCDay();
   timetableRowsView.innerHTML = station.lines.map(lineId => {
     const service = METRO_NETWORK.service[lineId];
     const line = LINES[lineId];
-    const yellowHeadway = lineId === 'yellow' && date >= '2026-11-16' && weekday >= 1 && weekday <= 5;
+    const yellowHeadway = lineId === 'yellow' && usesFrequencyOnly(lineId, date);
     return `<section class="timetable-section">
       <h3 class="font-semibold">${stationBadge(lineId)} <span>${line.name}</span></h3>
       ${stationDirections(station, line).map(direction => {
@@ -1722,11 +2026,13 @@ document.getElementById('sourceLinks').innerHTML = METRO_NETWORK.sources.map(sou
 // =========================================================================
 document.getElementById('closeDrawer').addEventListener('click', () => {
   drawer.classList.add('hidden');
+  closeExitPopup();
   selectedStationId = null;
   selectedDestId = '';
   activeRouteLegs = null;
   showMobileView('map');
   document.getElementById('emptyHint').hidden = false;
+  renderRecentTrips();
 });
 
 // Line filter buttons
@@ -1753,16 +2059,71 @@ function showLocationStatus(message) {
 
 document.getElementById('originLocate').addEventListener('click', () => locateStation.click());
 
-locateStation.addEventListener('click', () => {
+// The last position the browser gave us, so the Trip tab can offer the few stations around the rider.
+let userCoords = null;
+const MAX_NEARBY_KM = 5;
+
+function walkLabel(km) {
+  const distance = km < 1 ? `${Math.max(50, Math.round(km * 20) * 50)} m` : `${km.toFixed(1)} km`;
+  // About 4.5 km/h, padded a little because streets are longer than a straight line.
+  return km < 2.5 ? `${distance} · ~${Math.max(1, Math.round(km * 1.3 / 4.5 * 60))} min walk` : distance;
+}
+
+function renderNearbyStations() {
+  const section = document.getElementById('nearbyStations');
+  const nearby = userCoords
+    ? nearestMappedStations(userCoords.latitude, userCoords.longitude, 3).filter(({ distanceKm }) => distanceKm <= MAX_NEARBY_KM)
+    : [];
+  section.hidden = !nearby.length;
+  document.getElementById('nearbyStationsList').innerHTML = nearby.map(({ id, distanceKm }, index) => `
+    <button type="button" class="nearby-station" data-station="${id}">
+      <span class="nearby-station-name">${STATIONS[id].name}${index === 0 ? ' <span class="nearby-tag">Nearest</span>' : ''}</span>
+      <span class="nearby-station-meta">${STATIONS[id].lines.map(lineId => stationBadge(lineId)).join('')}
+        <span>${walkLabel(distanceKm)}</span></span>
+    </button>`).join('');
+}
+
+document.getElementById('nearbyStationsList').addEventListener('click', event => {
+  const button = event.target.closest('button[data-station]');
+  if (!button) return;
+  selectBoardingOrigin(button.dataset.station);
+});
+
+// If the rider already allowed location, refresh the nearby list without another prompt.
+async function refreshNearbyQuietly() {
+  if (!navigator.geolocation || !navigator.permissions?.query) return;
+  try {
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    if (status.state !== 'granted') return;
+  } catch {
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    userCoords = coords;
+    renderNearbyStations();
+  }, () => {}, { timeout: 10000, maximumAge: 120000 });
+}
+
+// `automatic` is the lookup made on page load: it must not take over once the rider has picked
+// a station themselves, and a refusal stays quiet (the rider already answered the browser).
+function locateNearestStation({ automatic = false } = {}) {
   if (!navigator.geolocation) {
-    showLocationStatus('Location is unavailable in this browser. Search for a station instead.');
+    if (!automatic) showLocationStatus('Location is unavailable in this browser. Search for a station instead.');
     return;
   }
 
+  const fromBoarding = smallLayout.matches && document.body.dataset.tripOrigin === 'pending';
   locateStation.disabled = true;
   showLocationStatus('Finding the nearest mapped station…');
   navigator.geolocation.getCurrentPosition(({ coords }) => {
     locateStation.disabled = false;
+    userCoords = coords;
+    renderNearbyStations();
+    if ((automatic && selectedStationId) || (fromBoarding && !pendingMobileTrip)) {
+      locationStatus.classList.add('hidden');
+      document.getElementById('originStatus').hidden = true;
+      return;
+    }
     const { id, distanceKm } = findNearestMappedStation(coords.latitude, coords.longitude);
     if (distanceKm > 30) {
       showLocationStatus('No mapped station within 30 km. Search for a station to explore the map.');
@@ -1772,14 +2133,28 @@ locateStation.addEventListener('click', () => {
       document.querySelector('.line-filter[data-line="all"]').click();
     }
     showLocationStatus(`Nearest mapped station: ${STATIONS[id].name} · ${distanceKm.toFixed(1)} km straight-line`);
+    if (fromBoarding) {
+      selectBoardingOrigin(id);
+      return;
+    }
     selectStation(id);
+    // Finding your station means you want to travel: go straight to "Where do you want to go?".
+    if (smallLayout.matches) planMobileTrip();
+    else destinationSearch.focus({ preventScroll: true });
   }, error => {
     locateStation.disabled = false;
+    if (automatic && (error.code === 1 || selectedStationId)) {
+      locationStatus.classList.add('hidden');
+      document.getElementById('originStatus').hidden = true;
+      return;
+    }
     const message = error.code === 1 ? 'Location access was blocked.'
       : error.code === 3 ? 'Finding your location timed out.' : 'Your location is unavailable.';
     showLocationStatus(`${message} Retry or search for a station.`);
   }, { timeout: 10000, maximumAge: 60000 });
-});
+}
+
+locateStation.addEventListener('click', () => locateNearestStation());
 
 let showCity = true;
 const cityToggle = document.getElementById('cityToggle');
@@ -1939,7 +2314,7 @@ function bindStationPicker(input, results, { onChoose, exclude = () => null, onC
   });
   document.addEventListener('click', event => {
     if (!results.hidden && event.target !== input && !results.contains(event.target)) close();
-  });
+  }, { capture: true });
   return { close, open: () => render(initialQuery()) };
 }
 
@@ -1949,14 +2324,15 @@ const originPicker = bindStationPicker(quickSearch, document.getElementById('qui
     quickSearch.value = '';
     originPicker.close();
     selectStation(id);
+    // Searching for a starting station skips the separate "Plan trip" tap on phones.
+    if (smallLayout.matches) planMobileTrip();
   }
 });
 const originSearch = document.getElementById('originSearch');
 const tripOriginPicker = bindStationPicker(originSearch, document.getElementById('originResults'), {
   onChoose(id) {
     tripOriginPicker.close();
-    selectStation(id);
-    planMobileTrip();
+    selectBoardingOrigin(id);
   }
 });
 const destinationPicker = bindStationPicker(destinationSearch, document.getElementById('destinationResults'), {
@@ -1967,6 +2343,49 @@ const destinationPicker = bindStationPicker(destinationSearch, document.getEleme
     chooseDestination(id);
     if (!smallLayout.matches) destinationSearch.focus({ preventScroll: true });
   }
+});
+
+function selectBoardingOrigin(id) {
+  selectStation(id);
+  if (selectedDestId && activeRouteLegs?.length) saveRecentTrip(id, selectedDestId);
+  planMobileTrip();
+  if (!selectedDestId) destinationPicker.open();
+}
+
+document.getElementById('boardTrain').addEventListener('click', () => {
+  selectedDestId = '';
+  pendingMobileTrip = true;
+  showMobileView('trip');
+  document.body.dataset.tripOrigin = 'pending';
+  drawer.classList.remove('hidden');
+  originSearch.value = '';
+  document.getElementById('tripOriginHeading').focus({ preventScroll: true });
+  tripOriginPicker.open();
+  refreshNearbyQuietly();
+});
+
+const mobileExitSearch = document.getElementById('mobileExitSearch');
+const mobileExitAnswer = document.getElementById('mobileExitAnswer');
+const mobileExitPicker = bindStationPicker(mobileExitSearch, document.getElementById('mobileExitStations'), {
+  initialQuery: () => '',
+  onChoose(id) {
+    const station = STATIONS[id];
+    mobileExitPicker.close();
+    mobileExitSearch.value = station.name;
+    document.getElementById('mobileExitStationName').textContent = station.name;
+    renderExitGates(station, stationExits(id), document.getElementById('mobileExitGates'),
+      document.getElementById('mobileExitSource'));
+    mobileExitAnswer.hidden = false;
+    mobileExitAnswer.focus();
+  }
+});
+
+document.getElementById('getOffTrain').addEventListener('click', () => {
+  showMobileView('exit');
+  mobileExitSearch.value = '';
+  mobileExitAnswer.hidden = true;
+  document.getElementById('mobileExitHeading').focus();
+  mobileExitPicker.open();
 });
 
 const timetablePicker = bindStationPicker(timetableSearch, document.getElementById('timetableResults'), {
@@ -1980,13 +2399,108 @@ const timetablePicker = bindStationPicker(timetableSearch, document.getElementBy
   }
 });
 
-popularDestinations.innerHTML = ['majestic', 'mg_road', 'whitefield', 'electronic_city'].map(id => {
-  const station = STATIONS[id];
-  return `<button type="button" class="station-shortcut" data-station="${id}"
-    aria-label="${station.name}, ${station.lines.map(lineId => LINES[lineId].name).join(' and ')}">
-    ${station.lines.map(lineId => stationBadge(lineId, true)).join('')}${station.name}
-  </button>`;
-}).join('');
+// Riders mostly repeat a few journeys, so remember them on this device for one-tap answers.
+const recentTripsStorageKey = 'namma-metro-recent-trips';
+const MAX_RECENT_TRIPS = 4;
+let recentTrips = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(recentTripsStorageKey) || '[]');
+  if (Array.isArray(saved)) {
+    recentTrips = saved.filter(trip => Array.isArray(trip) && STATIONS[trip[0]] && STATIONS[trip[1]] &&
+      trip[0] !== trip[1]).slice(0, MAX_RECENT_TRIPS);
+  }
+} catch {
+  // Recent trips are a convenience; without storage the planner works as before.
+}
+
+function saveRecentTrip(fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return;
+  recentTrips = [[fromId, toId], ...recentTrips.filter(([from, to]) => from !== fromId || to !== toId)]
+    .slice(0, MAX_RECENT_TRIPS);
+  try {
+    localStorage.setItem(recentTripsStorageKey, JSON.stringify(recentTrips));
+  } catch {
+    // Keep them for this visit when storage is unavailable.
+  }
+  renderRecentTrips();
+  renderDestinationShortcuts();
+}
+
+function renderRecentTrips() {
+  const markup = recentTrips.length ? `<div class="recent-trips-header">
+    <h2 class="recent-trips-heading">Recent trips</h2>
+    <button type="button" class="clear-recent-trips">Clear recent trips</button>
+  </div>
+    <div class="recent-trips-list">${recentTrips.map(([from, to]) => `
+      <button type="button" class="recent-trip" data-from="${from}" data-to="${to}"
+        aria-label="${STATIONS[from].name} to ${STATIONS[to].name}">
+        <span class="recent-trip-dots">${STATIONS[from].lines.map(lineId => stationBadge(lineId, true)).join('')}</span>
+        <span>${STATIONS[from].name}</span><span aria-hidden="true" class="recent-trip-arrow">→</span><span>${STATIONS[to].name}</span>
+      </button>`).join('')}</div>` : '';
+  for (const id of ['recentTrips', 'originRecentTrips']) {
+    const container = document.getElementById(id);
+    if (container.innerHTML !== markup) container.innerHTML = markup;
+    // The map copy is only useful before a station is open; the Trip copy only shows while choosing an origin.
+    container.hidden = !recentTrips.length || (id === 'recentTrips' && Boolean(selectedStationId));
+  }
+}
+
+function openTrip(fromId, toId) {
+  if (activeLineFilter !== 'all' && !STATIONS[fromId].lines.includes(activeLineFilter)) {
+    document.querySelector('.line-filter[data-line="all"]').click();
+  }
+  selectedDestId = toId;
+  selectStation(fromId);
+  saveRecentTrip(fromId, toId);
+  if (smallLayout.matches) planMobileTrip();
+}
+
+for (const id of ['recentTrips', 'originRecentTrips']) {
+  document.getElementById(id).addEventListener('click', event => {
+    const trip = event.target.closest('button[data-from]');
+    if (trip) openTrip(trip.dataset.from, trip.dataset.to);
+    if (!event.target.closest('.clear-recent-trips')) return;
+    if (!window.confirm('Clear all recent trips saved on this device?')) return;
+    try {
+      localStorage.removeItem(recentTripsStorageKey);
+    } catch {
+      // Clear the in-memory history when storage is unavailable.
+    }
+    recentTrips = [];
+    renderRecentTrips();
+    renderDestinationShortcuts();
+    (id === 'originRecentTrips' ? originSearch : quickSearch).focus({ preventScroll: true });
+  });
+}
+
+document.getElementById('returnTrip').addEventListener('click', () => {
+  if (selectedStationId && selectedDestId) openTrip(selectedDestId, selectedStationId);
+});
+
+document.getElementById('changeOrigin').addEventListener('click', () => {
+  pendingMobileTrip = true;
+  document.body.dataset.tripOrigin = 'pending';
+  originSearch.value = '';
+  document.getElementById('tripOriginHeading').focus({ preventScroll: true });
+  tripOriginPicker.open();
+  refreshNearbyQuietly();
+});
+
+// Destination shortcuts: places this rider has recently travelled to, then the busiest hubs.
+const DEFAULT_DESTINATIONS = ['majestic', 'mg_road', 'whitefield', 'electronic_city'];
+function renderDestinationShortcuts() {
+  const ids = [...new Set([...recentTrips.map(([, to]) => to), ...DEFAULT_DESTINATIONS])]
+    .filter(id => STATIONS[id] && id !== selectedStationId).slice(0, 4);
+  popularDestinations.innerHTML = ids.map(id => {
+    const station = STATIONS[id];
+    return `<button type="button" class="station-shortcut" data-station="${id}"
+      aria-label="${station.name}, ${station.lines.map(lineId => LINES[lineId].name).join(' and ')}">
+      ${station.lines.map(lineId => stationBadge(lineId, true)).join('')}${station.name}
+    </button>`;
+  }).join('');
+}
+renderDestinationShortcuts();
+renderRecentTrips();
 popularDestinations.addEventListener('click', event => {
   const button = event.target.closest('button[data-station]');
   if (button) chooseDestination(button.dataset.station);
@@ -1999,6 +2513,11 @@ document.getElementById('closeDrawer').addEventListener('click', () => {
   (smallLayout.matches ? canvas : quickSearch).focus({ preventScroll: true });
 });
 
+showMobileView(smallLayout.matches ? 'home' : 'map');
+
 // Start 60fps loop
 requestAnimationFrame(tick);
+
+// Start from where the rider is: ask for location on arrival and open their nearest station.
+if (!smallLayout.matches) locateNearestStation({ automatic: true });
   

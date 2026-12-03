@@ -20,10 +20,24 @@ function serviceIsActive(serviceId, date) {
   return exception ?? (key >= calendar.start_date && key <= calendar.end_date && calendar[weekday] === '1');
 }
 
-function usesFrequencyOnly(lineId, date) {
-  const weekday = serviceDay(date).getUTCDay();
-  return lineId === 'pink' || (lineId === 'yellow' && date >= '2026-11-16' && weekday >= 1 && weekday <= 5);
+// Public holidays and 2nd/4th Saturdays run the GTFS "holiday" service. The notices only cover
+// weekdays and weekends, so holidays are treated as weekends, matching that service.
+function isHoliday(date) {
+  return serviceIsActive('holiday', date);
 }
+
+// Pink has no stop-level data. Yellow's August weekday trips predate the 16 November headway
+// revision; that service also runs on 1st/3rd/5th Saturdays, so those days are frequency-only too.
+// Yellow's holiday service was not revised, so holidays keep their timetable estimates.
+function usesFrequencyOnly(lineId, date) {
+  if (lineId === 'pink') return true;
+  if (lineId !== 'yellow' || date < '2026-11-16' || isHoliday(date)) return false;
+  const weekday = serviceDay(date).getUTCDay();
+  return (weekday >= 1 && weekday <= 5) || serviceIsActive('weekday', date);
+}
+
+// A frequency is only shown while trains run; beyond this gap the line is treated as closed.
+const SERVICE_GAP_SECONDS = 30 * 60;
 
 function timetableRows(stationId, lineId, direction, date, destinationId) {
   const services = TIMETABLE_DATA.stations[stationId]?.[lineId]?.[direction];
@@ -135,7 +149,7 @@ function nextTimetableTrain(stationId, lineId, direction, destinationId, now = n
 
 function publishedFrequency(lineId, date) {
   const weekday = serviceDay(date).getUTCDay();
-  const weekend = weekday === 0 || weekday === 6;
+  const weekend = weekday === 0 || weekday === 6 || isHoliday(date);
   return weekend ? 'Every 10 min' : lineId === 'yellow' ? 'Every 5½ min at peak · 10 min off-peak'
     : 'Every 8 min at peak · 10 min off-peak';
 }
@@ -154,22 +168,39 @@ function arrivalPresentation(stationId, lineId, direction, destinationId, now = 
   const notice = METRO_NETWORK.service[lineId].source;
   const line = LINES[lineId];
   const originTerminal = line.stations[direction === 'fwd' ? 0 : line.stations.length - 1];
+  const endTerminal = line.stations[direction === 'fwd' ? line.stations.length - 1 : 0];
+  // No train departs a terminus in the direction it terminates in.
+  if (stationId === endTerminal) return { value: 'Unavailable', note: 'Trains in this direction end at this station', source: notice };
   if (usesFrequencyOnly(lineId, date)) {
     const cutoff = lineId === 'pink' ? '2026-11-14' : '2026-11-16';
     if (date < cutoff) return { value: 'Unavailable', note: 'No timetable for this date', source: notice };
-    if (lineId === 'pink' && stationId === originTerminal) {
+    const frequency = { value: publishedFrequency(lineId, date), note: 'Published frequency · individual arrivals unavailable', source: notice };
+    if (lineId === 'pink') {
       const bounds = publishedPinkBounds(direction, date);
       const nowTime = new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(11, 16);
-      if (nowTime < bounds.first || nowTime >= bounds.last) {
-        const tomorrow = nowTime >= bounds.last;
-        const nextDate = tomorrow ? serviceDay(date, 1).toISOString().slice(0, 10) : date;
-        const next = tomorrow ? publishedPinkBounds(direction, nextDate) : bounds;
+      if (nowTime >= bounds.first && nowTime < bounds.last) return frequency;
+      const tomorrow = nowTime >= bounds.last;
+      const nextDate = tomorrow ? serviceDay(date, 1).toISOString().slice(0, 10) : date;
+      const next = tomorrow ? publishedPinkBounds(direction, nextDate) : bounds;
+      const value = `${tomorrow ? 'Tomorrow ' : ''}${formatHHMM(next.first)} IST`;
+      if (stationId === originTerminal) {
         const waitSeconds = (Date.parse(`${nextDate}T${next.first}:00+05:30`) - now.getTime()) / 1000;
-        return { value: `${tomorrow ? 'Tomorrow ' : ''}${formatHHMM(next.first)} IST`, waitSeconds,
-          note: 'Published first departure', source: notice };
+        return { value, waitSeconds, note: 'Published first departure', source: notice };
       }
+      // Only terminal departures are published, so no arrival time or countdown for this stop.
+      const origin = STATIONS[originTerminal].name;
+      return { value, source: notice, note: tomorrow
+        ? `Last train left ${origin} at ${formatHHMM(bounds.last)} IST · first train tomorrow leaves ${origin} at this time`
+        : `No trains yet · first train leaves ${origin} at this time` };
     }
-    return { value: publishedFrequency(lineId, date), note: 'Published frequency · individual arrivals unavailable', source: notice };
+    // Yellow: the August trips are stale for frequency, but still mark when the line is closed.
+    const next = nextTimetableTrain(stationId, lineId, direction, destinationId, now);
+    if (!next || next.waitSeconds <= SERVICE_GAP_SECONDS) return frequency;
+    return {
+      value: `${next.day > 0 ? 'Tomorrow ' : ''}${clockTime(next.seconds)} IST`,
+      waitSeconds: next.waitSeconds,
+      note: 'No trains now · first train from the August timetable', source: TIMETABLE_SOURCE
+    };
   }
   const next = nextTimetableTrain(stationId, lineId, direction, destinationId, now);
   if (!next) return { value: 'Unavailable', note: 'No upcoming estimate in the timetable data', source: TIMETABLE_SOURCE };
