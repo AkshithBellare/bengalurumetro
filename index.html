@@ -128,6 +128,9 @@
         <span><strong>Get off a train</strong><small>Find exit gates and nearby landmarks</small></span>
       </button>
       <section id="homeRecentTrips" class="recent-trips" aria-label="Recent trips" hidden></section>
+      <p class="text-center text-xs text-[var(--muted-foreground)] pt-2">
+        Built by <a class="underline text-[var(--link)] font-medium" href="https://github.com/AkshithBellare" target="_blank" rel="noopener">Akshith Bellare</a>
+      </p>
     </section>
     <section id="mobileExitFlow" aria-labelledby="mobileExitHeading">
       <h2 id="mobileExitHeading" tabindex="-1">Where are you getting off?</h2>
@@ -348,7 +351,7 @@
   </div>
 
   <footer id="siteFooter" class="flex shrink-0 items-center justify-between gap-2 px-3 py-2 border-t border-[var(--border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)]">
-    <span class="map-credit">Dotted lines · Future service · <a class="underline" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></span>
+    <span class="map-credit">Built by <a class="underline text-[var(--foreground)] font-medium" href="https://github.com/AkshithBellare" target="_blank" rel="noopener">Akshith Bellare</a> · Dotted lines · Future service · <a class="underline" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></span>
     <div class="flex shrink-0 gap-1.5">
       <button id="openTimetable" class="rounded-md border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">Timetable</button>
       <button id="openSources" class="rounded-md border border-[var(--border)] px-2.5 py-1.5 text-[var(--foreground)]">Data sources</button>
@@ -378,6 +381,7 @@
       <ul id="sourceLinks" class="space-y-3"></ul>
       <p>Glowing dots show train positions estimated from scheduled stop times. Distances and arrivals use the same timetable model. Pink and weekday Yellow train positions are unavailable because current notices give frequencies and terminal information. Road traffic is illustrative.</p>
       <p>Coordinates mark station centers. Track alignments are approximate. Landmark models and city streets are illustrative. Platform numbers appear only when verified for the station and direction.</p>
+      <p class="text-sm text-[var(--muted-foreground)]">Built by <a class="underline text-[var(--link)] font-medium" href="https://github.com/AkshithBellare" target="_blank" rel="noopener">Akshith Bellare</a>.</p>
     </div>
   </dialog>
 
