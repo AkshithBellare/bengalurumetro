@@ -1419,7 +1419,10 @@ canvas.addEventListener('pointerup', event => {
   mapPointers.delete(event.pointerId);
   if (!tap) return;
   const stationId = stationAt(point.x, point.y, event.pointerType === 'touch' ? 24 : 18);
-  if (!stationId) return;
+  if (!stationId) {
+    if (!exitPopup.hidden) closeExitPopup();
+    return;
+  }
   // With a trip planned, a tap answers "how do I get out here?"; the popup offers "Start a trip from" too.
   if (selectedDestId && activeRouteLegs?.length && stationId !== selectedStationId) showStationExits(stationId);
   else selectStation(stationId);
@@ -1578,6 +1581,9 @@ function selectStation(stationId) {
   const exitCount = stationExits(stationId).length;
   document.getElementById('showExitGates').textContent = exitCount
     ? `Show ${exitCount} exit gate${exitCount === 1 ? '' : 's'} on map` : 'Exit gates';
+  const shortExitLabel = exitCount ? `Exits (${exitCount})` : 'Exits';
+  document.getElementById('quickExitGates').textContent = shortExitLabel;
+  document.getElementById('mobileQuickExits').textContent = shortExitLabel;
 
   document.getElementById('drawerLineBadges').innerHTML = st.lines.map(lineId => stationBadge(lineId)).join('');
   if (selectedDestId === stationId) selectedDestId = '';
@@ -1586,7 +1592,7 @@ function selectStation(stationId) {
   renderRecentTrips();
   updatePlatformGuidance();
   renderStationService();
-  openExitPopup(stationId);
+  closeExitPopup();
 }
 
 // =========================================================================
@@ -1671,7 +1677,10 @@ function openExitPopup(stationId) {
   renderExitGates(station, gates, exitPopupBody, document.getElementById('exitPopupSource'), true);
   exitPopupBody.scrollTop = 0;
   exitPopup.hidden = false;
-  document.getElementById('showExitGates').setAttribute('aria-expanded', 'true');
+  document.body.dataset.exitOpen = 'true';
+  for (const id of ['showExitGates', 'quickExitGates', 'mobileQuickExits']) {
+    document.getElementById(id)?.setAttribute('aria-expanded', 'true');
+  }
   positionExitPopup();
   keepStationAbovePopup(station);
   requestAnimationFrame(() => exitPopup.classList.add('is-open'));
@@ -1693,9 +1702,12 @@ function keepStationAbovePopup(station) {
 function closeExitPopup() {
   exitPopup.classList.remove('is-open');
   exitPopup.hidden = true;
+  delete document.body.dataset.exitOpen;
   exitPopupStationId = null;
   activeExitGate = null;
-  document.getElementById('showExitGates').setAttribute('aria-expanded', 'false');
+  for (const id of ['showExitGates', 'quickExitGates', 'mobileQuickExits']) {
+    document.getElementById(id)?.setAttribute('aria-expanded', 'false');
+  }
   if (exitReturnToTrip && smallLayout.matches) showMobileView('trip');
   exitReturnToTrip = false;
 }
@@ -1800,14 +1812,16 @@ document.getElementById('platformResult').addEventListener('click', event => {
   const button = event.target.closest('[data-exits]');
   if (button) showStationExits(button.dataset.exits, { fromTrip: true });
 });
-document.getElementById('showExitGates').addEventListener('click', () => {
-  if (!selectedStationId) return;
-  if (exitPopupStationId === selectedStationId && !exitPopup.hidden) closeExitPopup();
-  else {
-    if (smallLayout.matches) showMobileView('map');
-    openExitPopup(selectedStationId);
-  }
-});
+for (const id of ['showExitGates', 'quickExitGates', 'mobileQuickExits']) {
+  document.getElementById(id)?.addEventListener('click', () => {
+    if (!selectedStationId) return;
+    if (exitPopupStationId === selectedStationId && !exitPopup.hidden) closeExitPopup();
+    else {
+      if (smallLayout.matches) showMobileView('map');
+      openExitPopup(selectedStationId);
+    }
+  });
+}
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !exitPopup.hidden && exitPopup.contains(document.activeElement)) {
     closeExitPopup();

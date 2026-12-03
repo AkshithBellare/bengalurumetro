@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Noto+Sans+Kannada:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="metro.css?v=ffd44eab7386">
+  <link rel="stylesheet" href="metro.css?v=00908edd97c4">
 </head>
 <body data-mobile-view="home" class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-screen w-screen overflow-hidden select-none">
 
@@ -283,9 +283,15 @@
       </section>
 
         <section id="stationOverview" aria-labelledby="stationArrivalHeading" class="rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2">
-          <h3 id="stationArrivalHeading" class="text-xs font-semibold">Next train at this station</h3>
+          <div class="station-overview-top">
+            <h3 id="stationArrivalHeading" class="text-xs font-semibold">Next train at this station</h3>
+            <button id="quickExitGates" type="button" aria-controls="exitPopup" aria-expanded="false" class="quick-exits-btn">Exits</button>
+          </div>
           <div id="stationArrival"></div>
-          <button id="mobilePlanTrip" type="button" aria-controls="stationBody" class="sm:hidden">Plan trip</button>
+          <div class="mobile-overview-actions sm:hidden">
+            <button id="mobilePlanTrip" type="button" aria-controls="stationBody">Plan trip</button>
+            <button id="mobileQuickExits" type="button" aria-controls="exitPopup" aria-expanded="false">Exits</button>
+          </div>
         </section>
 
 
@@ -386,6 +392,6 @@
   <script src="timetable-data.js?v=5a4d80cac1ed" defer></script>
   <script src="timetable.js?v=1ab06a98ce87" defer></script>
   <script src="exits-data.js?v=fd4e4efc6f49" defer></script>
-  <script src="metro.js?v=c534c2672dc5" defer></script>
+  <script src="metro.js?v=6b3ddd7f896e" defer></script>
 </body>
 </html>
