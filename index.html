@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Noto+Sans+Kannada:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="metro.css?v=2c548f481a23">
+  <link rel="stylesheet" href="metro.css?v=a31de79e3bd7">
 </head>
 <body data-mobile-view="home" class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-screen w-screen overflow-hidden select-none">
 
@@ -127,12 +127,14 @@
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4h7v16h-7M8 8l-4 4 4 4m-4-4h11"/></svg>
         <span><strong>Get off a train</strong><small>Find exit gates and nearby landmarks</small></span>
       </button>
+      <p class="desktop-map-hint">Or click any station on the map to start from there.</p>
       <section id="homeRecentTrips" class="recent-trips" aria-label="Recent trips" hidden></section>
-      <p class="text-center text-xs text-[var(--muted-foreground)] pt-2">
+      <p class="home-credit text-center text-xs text-[var(--muted-foreground)] pt-2">
         Built with ❤️ by <a class="underline text-[var(--link)] font-medium" href="https://github.com/AkshithBellare" target="_blank" rel="noopener">Akshith Bellare</a>
       </p>
     </section>
     <section id="mobileExitFlow" aria-labelledby="mobileExitHeading">
+      <button type="button" class="desktop-back" data-desktop-back>← Back</button>
       <h2 id="mobileExitHeading" tabindex="-1">Where are you getting off?</h2>
       <p class="mobile-search-context">Exit gates · Choose your arrival station</p>
       <div class="search-bar-row">
@@ -231,14 +233,6 @@
 
       <a id="mobileMapCredit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>
 
-      <!-- Prompt Banner when no station is selected -->
-      <div id="emptyHint" class="absolute bottom-3 right-3 z-10 hidden md:flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)]/95 glass-panel shadow-lg max-w-xs">
-        <div class="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0"></div>
-        <div class="text-xs">
-          <div class="font-semibold text-[var(--foreground)]">Plan a trip</div>
-          <div class="text-[var(--muted-foreground)]">Start at <button onclick="selectStation('indiranagar')" class="underline text-[var(--link)] font-medium">Indiranagar</button> or <button onclick="selectStation('majestic')" class="underline text-[var(--link)] font-medium">Majestic</button>.</div>
-        </div>
-      </div>
     </main>
 
     <!-- Inside-Station Platform Finder Drawer -->
@@ -265,6 +259,7 @@
 
       <!-- Mobile Trip tab before an origin is chosen -->
       <section id="tripOrigin" aria-labelledby="tripOriginHeading">
+        <button type="button" class="desktop-back" data-desktop-back>← Back</button>
         <div>
           <h2 id="tripOriginHeading" tabindex="-1" class="text-lg font-bold tracking-tight">Where are you boarding?</h2>
           <p class="text-sm text-[var(--muted-foreground)]">Choose the station you're starting from.</p>
@@ -410,6 +405,6 @@
   <script src="timetable-data.js?v=5a4d80cac1ed" defer></script>
   <script src="timetable.js?v=1ab06a98ce87" defer></script>
   <script src="exits-data.js?v=fd4e4efc6f49" defer></script>
-  <script src="metro.js?v=47b156393a98" defer></script>
+  <script src="metro.js?v=934d084a7eb7" defer></script>
 </body>
 </html>

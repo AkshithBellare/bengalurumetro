@@ -1470,6 +1470,11 @@ const mapExtraControls = document.getElementById('mapExtraControls');
 
 function moveMapControls() {
   document.getElementById(smallLayout.matches ? 'mobileMapOptions' : 'desktopMapOptions').append(mapExtraControls);
+  // Desktop shows the journey choices as a sidebar beside the map; phones give them the full screen.
+  const mapWorkspace = document.getElementById('mapWorkspace');
+  const journey = document.getElementById('mobileJourney');
+  if (smallLayout.matches) mapWorkspace.before(journey);
+  else mapWorkspace.prepend(journey);
   // Phones show recent trips right under the search bar; desktop keeps them under "Use my location".
   document.getElementById(smallLayout.matches ? 'mapSearch' : 'locationControl')
     .append(document.getElementById('recentTrips'));
@@ -1479,11 +1484,13 @@ let pendingMobileTrip = false;
 
 function showMobileView(view) {
   exitMobileSearch();
+  // Desktop keeps the map in view beside a sidebar, so there is no separate map-only view.
+  if (!smallLayout.matches && view === 'map') view = selectedStationId ? 'trip' : 'home';
   document.body.dataset.mobileView = view;
-  document.getElementById('mapWorkspace').inert = view === 'home' || view === 'exit';
+  document.getElementById('mapWorkspace').inert = smallLayout.matches && (view === 'home' || view === 'exit');
   // The drawer doubles as the "choose a starting station" panel until an origin exists.
-  if (view === 'map' && !selectedStationId) drawer.classList.add('hidden');
-  if (view === 'map' || selectedStationId) delete document.body.dataset.tripOrigin;
+  if ((view === 'map' || view === 'home' || view === 'exit') && !selectedStationId) drawer.classList.add('hidden');
+  if (view !== 'trip' || selectedStationId) delete document.body.dataset.tripOrigin;
   if (view !== 'map') {
     mapSettings.open = false;
     mobileTripView.setAttribute('aria-current', 'page');
@@ -1572,12 +1579,9 @@ function selectStation(stationId) {
   camera.overview = false;
   camera.targetZoom = Math.max(smallLayout.matches ? 0.78 : 1.25, camera.targetZoom);
 
-  document.getElementById('emptyHint').hidden = true;
   drawer.classList.remove('hidden');
-  if (smallLayout.matches) {
-    showMobileView(pendingMobileTrip ? 'trip' : 'map');
-    pendingMobileTrip = false;
-  }
+  showMobileView(pendingMobileTrip || !smallLayout.matches ? 'trip' : 'map');
+  pendingMobileTrip = false;
   stationBody.scrollTop = 0;
 
   document.getElementById('drawerStationName').textContent = st.name;
@@ -2250,7 +2254,6 @@ document.getElementById('closeDrawer').addEventListener('click', () => {
   selectedDestId = '';
   activeRouteLegs = null;
   showMobileView('map');
-  document.getElementById('emptyHint').hidden = false;
   renderRecentTrips();
 });
 
@@ -2331,7 +2334,7 @@ function locateNearestStation({ automatic = false } = {}) {
     return;
   }
 
-  const fromBoarding = smallLayout.matches && document.body.dataset.tripOrigin === 'pending';
+  const fromBoarding = document.body.dataset.tripOrigin === 'pending';
   locateStation.disabled = true;
   showLocationStatus('Finding the nearest mapped station…');
   navigator.geolocation.getCurrentPosition(({ coords }) => {
@@ -2585,8 +2588,13 @@ document.getElementById('boardTrain').addEventListener('click', () => {
   document.body.dataset.tripOrigin = 'pending';
   drawer.classList.remove('hidden');
   originSearch.value = '';
-  document.getElementById('tripOriginHeading').focus({ preventScroll: true });
-  tripOriginPicker.open();
+  if (smallLayout.matches) {
+    document.getElementById('tripOriginHeading').focus({ preventScroll: true });
+    tripOriginPicker.open();
+  } else {
+    tripOriginPicker.close();
+    originSearch.focus({ preventScroll: true });
+  }
   refreshNearbyQuietly();
 });
 
@@ -2604,7 +2612,18 @@ const mobileExitPicker = bindStationPicker(mobileExitSearch, document.getElement
     renderExitGates(station, stationExits(id), document.getElementById('mobileExitGates'),
       document.getElementById('mobileExitSource'));
     mobileExitAnswer.hidden = false;
-    mobileExitAnswer.focus();
+    // Desktop keeps Back and the search box in view so riders can look up another station.
+    mobileExitAnswer.focus({ preventScroll: !smallLayout.matches });
+    if (!smallLayout.matches) {
+      // The map sits beside the sidebar on desktop: fly to the station so the gates have context.
+      if (activeLineFilter !== 'all' && !station.lines.includes(activeLineFilter)) {
+        document.querySelector('.line-filter[data-line="all"]').click();
+      }
+      camera.targetX = station.x;
+      camera.targetY = station.y;
+      camera.overview = false;
+      camera.targetZoom = Math.max(1.35, camera.targetZoom);
+    }
   }
 });
 
@@ -2636,8 +2655,30 @@ document.getElementById('getOffTrain').addEventListener('click', () => {
   showMobileView('exit');
   mobileExitSearch.value = '';
   mobileExitAnswer.hidden = true;
-  document.getElementById('mobileExitHeading').focus();
-  mobileExitPicker.open();
+  if (smallLayout.matches) {
+    document.getElementById('mobileExitHeading').focus();
+    mobileExitPicker.open();
+  } else {
+    mobileExitPicker.close();
+    mobileExitSearch.focus({ preventScroll: true });
+  }
+});
+
+// Desktop sidebar back buttons: leave origin search for the open station, or return to the start.
+document.querySelectorAll('[data-desktop-back]').forEach(button => {
+  button.addEventListener('click', () => {
+    tripOriginPicker.close();
+    mobileExitPicker.close();
+    pendingMobileTrip = false;
+    if (selectedStationId) {
+      delete document.body.dataset.tripOrigin;
+      showMobileView('trip');
+      document.getElementById('drawerStationName').focus({ preventScroll: true });
+    } else {
+      showMobileView('home');
+      document.getElementById('boardTrain').focus({ preventScroll: true });
+    }
+  });
 });
 
 const timetablePicker = bindStationPicker(timetableSearch, document.getElementById('timetableResults'), {
@@ -2750,8 +2791,12 @@ document.getElementById('changeOrigin').addEventListener('click', () => {
   pendingMobileTrip = true;
   document.body.dataset.tripOrigin = 'pending';
   originSearch.value = '';
-  document.getElementById('tripOriginHeading').focus({ preventScroll: true });
-  tripOriginPicker.open();
+  if (smallLayout.matches) {
+    document.getElementById('tripOriginHeading').focus({ preventScroll: true });
+    tripOriginPicker.open();
+  } else {
+    originSearch.focus({ preventScroll: true });
+  }
   refreshNearbyQuietly();
 });
 
@@ -2779,7 +2824,7 @@ clearDestination.addEventListener('click', () => {
   destinationSearch.focus();
 });
 document.getElementById('closeDrawer').addEventListener('click', () => {
-  (smallLayout.matches ? canvas : quickSearch).focus({ preventScroll: true });
+  (smallLayout.matches ? canvas : document.getElementById('boardTrain')).focus({ preventScroll: true });
 });
 
 showMobileView(smallLayout.matches ? 'home' : 'map');
@@ -2787,6 +2832,6 @@ showMobileView(smallLayout.matches ? 'home' : 'map');
 // Start 60fps loop
 requestAnimationFrame(tick);
 
-// Start from where the rider is: ask for location on arrival and open their nearest station.
-if (!smallLayout.matches) locateNearestStation({ automatic: true });
+// Desktop starts on the journey choices too. Nearby stations fill in only if location was already allowed.
+if (!smallLayout.matches) refreshNearbyQuietly();
   

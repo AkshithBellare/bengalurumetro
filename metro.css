@@ -1104,6 +1104,9 @@ body { height: var(--app-height, 100dvh); width: 100%; }
     overflow-y: auto;
     padding: 1rem;
   }
+}
+
+/* Journey choices: the phone home screen and the desktop sidebar. */
   body[data-mobile-view="exit"] #mobileJourneyHome { display: none; }
   body:not([data-mobile-view="exit"]) #mobileExitFlow { display: none; }
   #mobileJourneyHome, #mobileExitFlow:not([hidden]) { display: grid; gap: 0.75rem; }
@@ -1180,7 +1183,6 @@ body { height: var(--app-height, 100dvh); width: 100%; }
     min-height: 44px;
   }
   #mobileExitAnswer :is(.exit-gate-meta, .exit-landmarks a, .exit-empty) { font-size: 0.875rem; }
-}
 
 .recent-trips-header {
   display: flex;
@@ -1356,3 +1358,72 @@ body { height: var(--app-height, 100dvh); width: 100%; }
   }
 }
 @property --tw-translate-x{syntax:"*";inherits:false;initial-value:0}@property --tw-translate-y{syntax:"*";inherits:false;initial-value:0}@property --tw-translate-z{syntax:"*";inherits:false;initial-value:0}@property --tw-rotate-x{syntax:"*";inherits:false}@property --tw-rotate-y{syntax:"*";inherits:false}@property --tw-rotate-z{syntax:"*";inherits:false}@property --tw-skew-x{syntax:"*";inherits:false}@property --tw-skew-y{syntax:"*";inherits:false}@property --tw-space-y-reverse{syntax:"*";inherits:false;initial-value:0}@property --tw-border-style{syntax:"*";inherits:false;initial-value:solid}@property --tw-leading{syntax:"*";inherits:false}@property --tw-font-weight{syntax:"*";inherits:false}@property --tw-tracking{syntax:"*";inherits:false}@property --tw-ordinal{syntax:"*";inherits:false}@property --tw-slashed-zero{syntax:"*";inherits:false}@property --tw-numeric-figure{syntax:"*";inherits:false}@property --tw-numeric-spacing{syntax:"*";inherits:false}@property --tw-numeric-fraction{syntax:"*";inherits:false}@property --tw-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-shadow-color{syntax:"*";inherits:false}@property --tw-shadow-alpha{syntax:"<percentage>";inherits:false;initial-value:100%}@property --tw-inset-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-inset-shadow-color{syntax:"*";inherits:false}@property --tw-inset-shadow-alpha{syntax:"<percentage>";inherits:false;initial-value:100%}@property --tw-ring-color{syntax:"*";inherits:false}@property --tw-ring-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-inset-ring-color{syntax:"*";inherits:false}@property --tw-inset-ring-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-ring-inset{syntax:"*";inherits:false}@property --tw-ring-offset-width{syntax:"<length>";inherits:false;initial-value:0}@property --tw-ring-offset-color{syntax:"*";inherits:false;initial-value:#fff}@property --tw-ring-offset-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-outline-style{syntax:"*";inherits:false;initial-value:solid}@property --tw-blur{syntax:"*";inherits:false}@property --tw-brightness{syntax:"*";inherits:false}@property --tw-contrast{syntax:"*";inherits:false}@property --tw-grayscale{syntax:"*";inherits:false}@property --tw-hue-rotate{syntax:"*";inherits:false}@property --tw-invert{syntax:"*";inherits:false}@property --tw-opacity{syntax:"*";inherits:false}@property --tw-saturate{syntax:"*";inherits:false}@property --tw-sepia{syntax:"*";inherits:false}@property --tw-drop-shadow{syntax:"*";inherits:false}@property --tw-drop-shadow-color{syntax:"*";inherits:false}@property --tw-drop-shadow-alpha{syntax:"<percentage>";inherits:false;initial-value:100%}@property --tw-drop-shadow-size{syntax:"*";inherits:false}
+
+/* Desktop: trip planning lives in a sidebar beside the map instead of a corner prompt. */
+.desktop-back, .desktop-map-hint { display: none; }
+@media (min-width: 640px) {
+  #mapSearch, #locationControl, .home-credit { display: none; }
+  #mobileJourney, #stationDrawer {
+    order: -1;
+    width: 390px;
+    border-left-width: 0;
+    border-right: 1px solid var(--border);
+  }
+  body:is([data-mobile-view="home"], [data-mobile-view="exit"]) #mobileJourney {
+    display: block;
+    flex: none;
+    height: 100%;
+    overflow-y: auto;
+    padding: 1.5rem 1.25rem;
+    background: var(--card);
+  }
+  body:is([data-mobile-view="home"], [data-mobile-view="exit"]) #stationDrawer { display: none; }
+  #mobileExitFlow:not([hidden]) { align-content: start; }
+  .mobile-home-title { font-size: 1.7rem; }
+  .desktop-map-hint {
+    display: block;
+    margin: 0;
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--muted-foreground);
+  }
+  .desktop-back {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-height: 2rem;
+    margin-left: -0.4rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: 0.55rem;
+    color: var(--muted-foreground);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .desktop-back:hover { background: var(--accent); color: var(--foreground); }
+  .desktop-back:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  body[data-trip-origin="pending"] #tripOrigin {
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+    flex: 1;
+    min-height: 0;
+    padding: 1.25rem;
+    overflow-y: auto;
+  }
+  body[data-trip-origin="pending"] :is(.station-header, #stationOverview, #stationBody) { display: none; }
+  #originResults { max-height: min(50vh, 22rem); }
+  #changeOrigin {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+    padding: 0 0.6rem;
+    border-radius: 0.55rem;
+    color: var(--link);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  #changeOrigin:hover { background: var(--accent); }
+}
+@media (min-width: 768px) {
+  #mobileJourney, #stationDrawer { width: 420px; }
+}
