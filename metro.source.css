@@ -1231,9 +1231,20 @@ body { height: var(--app-height, 100dvh); width: 100%; }
 .origin-search-wrap { display: grid; gap: 0.45rem; }
 .search-bar-row { display: flex; align-items: center; gap: 0.5rem; }
 .search-bar-row .destination-field { flex: 1; min-width: 0; }
-.search-cancel { display: none; }
+.search-cancel, .mobile-search-context { display: none; }
 
 @media (max-width: 639px) {
+  body[data-mobile-search] .mobile-search-context {
+    display: block;
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--link);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   body[data-mobile-search] {
     position: fixed;
     left: 0;

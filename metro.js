@@ -1581,6 +1581,8 @@ function selectStation(stationId) {
   stationBody.scrollTop = 0;
 
   document.getElementById('drawerStationName').textContent = st.name;
+  const destCtx = document.getElementById('destSearchContext');
+  if (destCtx) destCtx.textContent = `From ${st.name} · Where do you want to go?`;
   const kannadaEl = document.getElementById('drawerStationKannada');
   const kannadaName = STATION_KANNADA[st.id] || '';
   kannadaEl.textContent = kannadaName;
