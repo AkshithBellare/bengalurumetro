@@ -6,6 +6,7 @@ const LINES = {
     id: 'purple',
     name: 'Purple Line',
     color: '#9333EA',
+    fasciaFg: '#FFFFFF',
     trainPrimary: '#C2188B', // Authentic Namma Metro magenta-purple front loop & stripe
     trainDark: '#831843',
     fleetType: 'BEML 6-Coach',
@@ -18,6 +19,7 @@ const LINES = {
     id: 'green',
     name: 'Green Line',
     color: '#10B981',
+    fasciaFg: '#022C22',
     trainPrimary: '#059669',
     trainDark: '#065F46',
     fleetType: 'BEML 6-Coach',
@@ -30,6 +32,7 @@ const LINES = {
     id: 'yellow',
     name: 'Yellow Line',
     color: '#F59E0B',
+    fasciaFg: '#1C1917',
     trainPrimary: '#EAB308',
     trainDark: '#A16207',
     fleetType: 'CRRC-Titagarh Driverless',
@@ -42,6 +45,7 @@ const LINES = {
     id: 'pink',
     name: 'Pink Line',
     color: '#EC4899',
+    fasciaFg: '#FFFFFF',
     trainPrimary: '#DB2777',
     trainDark: '#9D174D',
     fleetType: 'Pink Line train illustration',
@@ -50,6 +54,41 @@ const LINES = {
     textClass: 'text-pink-500',
     badgeClass: 'bg-pink-500/15 text-pink-400 border-pink-500/30',
   },
+};
+
+// Authentic Kannada names for major Namma Metro hubs & interchanges.
+const STATION_KANNADA = {
+  majestic: 'ನಾಡಪ್ರಭು ಕೆಂಪೇಗೌಡ ನಿಲ್ದಾಣ · ಮೆಜೆಸ್ಟಿಕ್',
+  indiranagar: 'ಇಂದಿರಾನಗರ',
+  mg_road: 'ಮಹಾತ್ಮ ಗಾಂಧಿ ರಸ್ತೆ',
+  vidhana_soudha: 'ವಿಧಾನಸೌಧ',
+  cubbon_park: 'ಕಬ್ಬನ್ ಪಾರ್ಕ್',
+  whitefield: 'ವೈಟ್‌ಫೀಲ್ಡ್ (ಕಾಡುಗೋಡಿ)',
+  kr_pura: 'ಕೃಷ್ಣರಾಜಪುರ',
+  yeshwanthpur: 'ಯಶವಂತಪುರ',
+  jayanagar: 'ಜಯನಗರ',
+  rv_road: 'ರಾಷ್ಟ್ರೀಯ ವಿದ್ಯಾಲಯ ರಸ್ತೆ',
+  bsnk: 'ಬನಶಂಕರಿ',
+  silk_board: 'ಸೆಂಟ್ರಲ್ ಸಿಲ್ಕ್ ಬೋರ್ಡ್',
+  electronic_city: 'ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ',
+  jayadeva: 'ಜಯದೇವ ಆಸ್ಪತ್ರೆ',
+  lbgh: 'ಲಾಲ್‌ಬಾಗ್',
+  challaghatta: 'ಚಲ್ಲಘಟ್ಟ',
+  madavara: 'ಮಾದಾವರ',
+  bommasandra: 'ಬೊಮ್ಮಸಂದ್ರ',
+  silk_institute: 'ಸಿಲ್ಕ್ ಇನ್‌ಸ್ಟಿಟ್ಯೂಟ್',
+  vjn: 'ವಿಜಯನಗರ',
+  rjnr: 'ರಾಜಾಜಿನಗರ',
+  byph: 'ಬೈಯಪ್ಪನಹಳ್ಳಿ',
+  ckpe: 'ಚಿಕ್ಕಪೇಟೆ',
+  krmt: 'ಕೆ.ಆರ್. ಮಾರುಕಟ್ಟೆ',
+  btml: 'ಬಿಟಿಎಂ ಲೇಔಟ್',
+  hlru: 'ಹಲಸೂರು',
+  tty: 'ಟ್ರಿನಿಟಿ',
+  svrd: 'ಸ್ವಾಮಿ ವಿವೇಕಾನಂದ ರಸ್ತೆ',
+  spgd: 'ಮಂತ್ರಿ ಸ್ಕ್ವೇರ್ ಸಂಪಿಗೆ ರಸ್ತೆ',
+  kalena_agrahara: 'ಕಾಳೇನ ಅಗ್ರಹಾರ',
+  sg_palya: 'ಎಸ್.ಜಿ. ಪಾಳ್ಯ',
 };
 
 const MAP_UNITS_PER_DEGREE = 3750;
@@ -169,12 +208,14 @@ function sampleLinePos(lineId, pos, dir) {
   const dy = end.y - start.y;
   const length = end.distance - start.distance;
   const along = length ? (distance - start.distance) / length : 0;
-  const trackOffset = length ? 2.6 * dir / length : 0;
+  // Keep each direction on its own side of the drawn track, whose width stops growing at deep zoom.
+  const sideOffset = Math.min(2.6, 2.4 * styleZoom() / camera.zoom);
+  const trackOffset = length ? sideOffset * dir / length : 0;
 
   return {
     x: start.x + dx * along - dy * trackOffset,
     y: start.y + dy * along + dx * trackOffset,
-    z: start.z + (end.z - start.z) * along + 2.2,
+    z: start.z + (end.z - start.z) * along,
     nextStationId: dir > 0 ? line.stations[Math.min(maxIdx, Math.ceil(clamped))] : line.stations[Math.max(0, Math.floor(clamped))]
   };
 }
@@ -333,6 +374,12 @@ const camera = {
   rot: -0.20, targetRot: -0.20    // slight isometric yaw
 };
 
+// Deep zoom shows trains near true scale, where their timetable speed is visible on screen.
+const MIN_ZOOM = 0.22;
+const MAX_ZOOM = 12;
+// Strokes and symbols stop growing past this zoom so close-up views stay crisp.
+const styleZoom = () => Math.min(camera.zoom, 2.4);
+
 let activeLineFilter = 'all';
 let selectedStationId = null;
 let selectedDestId = '';
@@ -364,16 +411,24 @@ function readTheme() {
 readTheme();
 window.addEventListener('themechange', readTheme);
 
-const themeSelect = document.getElementById('themeSelect');
-themeSelect.value = themePreference;
-themeSelect.addEventListener('change', () => {
-  themePreference = themeSelect.value;
-  applyTheme();
-  try {
-    localStorage.setItem(themeStorageKey, themePreference);
-  } catch {
-    // Keep the selected theme for this session when storage is unavailable.
-  }
+const themeButtons = document.querySelectorAll('.theme-btn');
+function syncThemeButtons() {
+  themeButtons.forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.theme === themePreference));
+  });
+}
+syncThemeButtons();
+themeButtons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    themePreference = btn.dataset.theme;
+    applyTheme();
+    syncThemeButtons();
+    try {
+      localStorage.setItem(themeStorageKey, themePreference);
+    } catch {
+      // Keep the selected theme for this session when storage is unavailable.
+    }
+  });
 });
 
 function resizeCanvas() {
@@ -434,7 +489,7 @@ function cityLabel(name, x, y, z = 0) {
   ctx.fillText(name, p.sx, p.sy);
 }
 
-function drawTree(x, y, height) {
+function drawTree(x, y, height, blossom = null) {
   const base = project(x, y);
   const crown = project(x, y, height);
   const size = Math.max(1.5, height * camera.zoom * 0.52);
@@ -442,15 +497,25 @@ function drawTree(x, y, height) {
   ctx.moveTo(base.sx, base.sy);
   ctx.lineTo(crown.sx, crown.sy);
   ctx.strokeStyle = theme.isLight ? '#8d7858' : '#675644';
-  ctx.lineWidth = Math.max(1, camera.zoom);
+  ctx.lineWidth = Math.max(1, styleZoom());
   ctx.stroke();
+  const baseFill = blossom === 'pink'
+    ? (theme.isLight ? '#e88db4' : '#9d4d72')
+    : blossom === 'yellow'
+      ? (theme.isLight ? '#e5bd4b' : '#9a7b2c')
+      : (theme.isLight ? '#7ca481' : '#315e51');
+  const topFill = blossom === 'pink'
+    ? (theme.isLight ? '#f7b6d2' : '#c97098')
+    : blossom === 'yellow'
+      ? (theme.isLight ? '#f7dc79' : '#c7a444')
+      : (theme.isLight ? '#a2bf8a' : '#487c63');
   ctx.beginPath();
   ctx.arc(crown.sx, crown.sy, size, 0, Math.PI * 2);
-  ctx.fillStyle = theme.isLight ? '#7ca481' : '#315e51';
+  ctx.fillStyle = baseFill;
   ctx.fill();
   ctx.beginPath();
   ctx.arc(crown.sx - size * 0.24, crown.sy - size * 0.24, size * 0.66, 0, Math.PI * 2);
-  ctx.fillStyle = theme.isLight ? '#a2bf8a' : '#487c63';
+  ctx.fillStyle = topFill;
   ctx.fill();
 }
 
@@ -474,12 +539,15 @@ function drawCityPark({ x, y, width, depth, water }) {
   }
 
   ctx.strokeStyle = theme.isLight ? '#e5dcc1' : '#5b5b44';
-  ctx.lineWidth = Math.max(1, 2.6 * camera.zoom);
+  ctx.lineWidth = Math.max(1, 2.6 * styleZoom());
   cityPath([[x - width * 0.83, y], [x - 16, y - 8], [x + 8, y + 8], [x + width * 0.82, y + 5]]);
   ctx.stroke();
   for (let row = -1; row <= 1; row += 2) {
     for (let i = 0; i < 7; i++) {
-      drawTree(x + (i - 3) * width * 0.23, y + row * depth * (0.43 + (i % 3) * 0.13), 6 + (i % 4) * 1.4);
+      // Sprinkle Bengaluru's iconic Tabebuia pink & yellow blossoms into Cubbon Park & Lalbagh.
+      const blossom = (row === -1 && i === 2) || (row === 1 && i === 5) ? 'pink'
+        : (row === 1 && i === 1) ? 'yellow' : null;
+      drawTree(x + (i - 3) * width * 0.23, y + row * depth * (0.43 + (i % 3) * 0.13), 6 + (i % 4) * 1.4, blossom);
     }
   }
 }
@@ -488,15 +556,15 @@ function drawRoad(road) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   cityPath(road.points);
-  ctx.lineWidth = (road.width + 3) * camera.zoom;
+  ctx.lineWidth = (road.width + 3) * styleZoom();
   ctx.strokeStyle = theme.isLight ? '#c3ccd4' : '#1c2b39';
   ctx.stroke();
-  ctx.lineWidth = road.width * camera.zoom;
+  ctx.lineWidth = road.width * styleZoom();
   ctx.strokeStyle = theme.isLight ? '#d7dde3' : '#283949';
   ctx.stroke();
-  ctx.lineWidth = Math.max(0.65, camera.zoom * 0.7);
+  ctx.lineWidth = Math.max(0.65, styleZoom() * 0.7);
   ctx.strokeStyle = theme.isLight ? '#fbfcfd' : '#627383';
-  ctx.setLineDash([5 * camera.zoom, 8 * camera.zoom]);
+  ctx.setLineDash([5 * styleZoom(), 8 * styleZoom()]);
   ctx.stroke();
   ctx.setLineDash([]);
 }
@@ -535,7 +603,7 @@ function drawVidhanaSoudha() {
     ctx.beginPath();
     ctx.moveTo(bottom.sx, bottom.sy);
     ctx.lineTo(top.sx, top.sy);
-    ctx.lineWidth = 1.5 * camera.zoom;
+    ctx.lineWidth = 1.5 * styleZoom();
     ctx.strokeStyle = stone[0];
     ctx.stroke();
   }
@@ -566,7 +634,7 @@ function drawLalbaghGlasshouse() {
     ctx.fill();
   }
   ctx.strokeStyle = glass[0];
-  ctx.lineWidth = Math.max(0.8, camera.zoom);
+  ctx.lineWidth = Math.max(0.8, styleZoom());
   for (let dx = -16; dx <= 16; dx += 4) {
     const base = project(x + dx, y + 6, 0);
     const shoulder = project(x + dx, y + 6, 5);
@@ -665,7 +733,8 @@ function tick(now) {
   camera.tilt += (camera.targetTilt - camera.tilt) * ease;
   camera.rot += (camera.targetRot - camera.rot) * ease;
 
-  const trainUpdateInterval = reducedMotion.matches ? 30000 : 1000;
+  // Positions come straight from the timetable each frame, so motion is smooth and on schedule.
+  const trainUpdateInterval = reducedMotion.matches ? 30000 : 0;
   if (now - lastTrainUpdate >= trainUpdateInterval) {
     const selectedTrainId = hoveredTrain?.id;
     trains = scheduledTrainsAt();
@@ -794,6 +863,85 @@ function draw3DCoach(ctx, project, pRear, pFront, line, isLead, isTail, isHovere
     level(u, u + 0.024, 0.32, height + 0.57, '#778693'));
 }
 
+// A six-coach Namma Metro train is about 130 m long.
+const TRAIN_LENGTH_UNITS = 0.13 / KM_PER_MAP_UNIT;
+
+function trainPath(samples, z) {
+  ctx.beginPath();
+  samples.forEach((point, i) => {
+    const p = project(point.x, point.y, z ?? point.z);
+    if (i === 0) ctx.moveTo(p.sx, p.sy);
+    else ctx.lineTo(p.sx, p.sy);
+  });
+}
+
+// Draw a train as a silver capsule with its line stripe, following the track's curve. It keeps a
+// readable minimum size when zoomed out and reaches true length when zoomed in.
+function drawTrain(t, line) {
+  const hovered = hoveredTrain === t;
+  const zoom = camera.zoom;
+  const length = Math.max(TRAIN_LENGTH_UNITS, (smallLayout.matches ? 13 : 17) / zoom);
+  const width = Math.min(13, 3.4 + 2.6 * Math.sqrt(zoom)) * (hovered ? 1.25 : 1);
+  const along = distance => stepAlongLine(t.lineId, t.pos, t.dir, distance);
+  const body = Array.from({ length: 7 }, (_, i) => along(length * (0.5 - i / 6)));
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // A fading wake behind a moving train shows its direction; a train at a platform has none.
+  if (!t.atStation && !reducedMotion.matches) {
+    const wakeLength = length * 1.8;
+    const wake = Array.from({ length: 6 }, (_, i) => along(-length * 0.5 - wakeLength * i / 5));
+    const from = project(wake[0].x, wake[0].y, wake[0].z);
+    const to = project(wake[5].x, wake[5].y, wake[5].z);
+    const gradient = ctx.createLinearGradient(from.sx, from.sy, to.sx, to.sy);
+    gradient.addColorStop(0, theme.isLight ? 'rgba(255, 255, 255, 0.85)' : 'rgba(241, 245, 249, 0.6)');
+    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    trainPath(wake);
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = width * 0.55;
+    ctx.stroke();
+  }
+
+  // Ground shadow under elevated sections.
+  if (center3D(body).z > 8) {
+    trainPath(body, 0);
+    ctx.strokeStyle = theme.isLight ? 'rgba(15, 23, 42, 0.16)' : 'rgba(0, 0, 0, 0.4)';
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  trainPath(body);
+  if (hovered) {
+    ctx.shadowColor = line.glow;
+    ctx.shadowBlur = 14;
+  }
+  ctx.strokeStyle = theme.isLight ? line.trainDark : '#020617';
+  ctx.lineWidth = width + 2.4;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = theme.isLight ? '#f8fafc' : '#e2e8f0';
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.strokeStyle = line.trainPrimary;
+  ctx.lineWidth = Math.max(1.4, width * 0.36);
+  ctx.stroke();
+
+  // Cab windscreen at the leading end.
+  const cab = along(length * 0.5 - Math.min(length * 0.12, width * 0.45 / zoom));
+  const cabPoint = project(cab.x, cab.y, cab.z);
+  ctx.beginPath();
+  ctx.arc(cabPoint.sx, cabPoint.sy, width * 0.32, 0, Math.PI * 2);
+  ctx.fillStyle = '#1e293b';
+  ctx.fill();
+  ctx.restore();
+}
+
+function center3D(points) {
+  return points[Math.floor(points.length / 2)];
+}
+
 function drawScene() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -822,7 +970,7 @@ function drawScene() {
   if (activeLineFilter === 'all') {
     ctx.save();
     ctx.globalAlpha = 0.62;
-    ctx.lineWidth = 2.5 * Math.max(0.65, camera.zoom);
+    ctx.lineWidth = 2.5 * Math.max(0.65, styleZoom());
     ctx.lineCap = 'round';
     ctx.setLineDash([1, 6]);
     for (const { color, paths } of PLANNED_CORRIDORS) {
@@ -858,7 +1006,7 @@ function drawScene() {
       }
     }
     ctx.strokeStyle = theme.isLight ? 'rgba(15, 23, 42, 0.1)' : 'rgba(0, 0, 0, 0.45)';
-    ctx.lineWidth = Math.max(3, 6 * camera.zoom);
+    ctx.lineWidth = Math.max(3, 6 * styleZoom());
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.stroke();
@@ -867,7 +1015,7 @@ function drawScene() {
     // Viaduct support pillars at elevated stations
     if (!dimmedByFilter) {
       ctx.strokeStyle = theme.pillar;
-      ctx.lineWidth = Math.max(1.5, 2.5 * camera.zoom);
+      ctx.lineWidth = Math.max(1.5, 2.5 * styleZoom());
       line.stations.forEach(stId => {
         const s = STATIONS[stId];
         if (s.z > 8) {
@@ -895,9 +1043,16 @@ function drawScene() {
         if (index === 0) ctx.moveTo(p.sx, p.sy);
         else ctx.lineTo(p.sx, p.sy);
       });
-      ctx.strokeStyle = line.color;
-      ctx.lineWidth = (inRoute ? 7.5 : 5) * Math.max(0.7, camera.zoom);
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      // Concrete viaduct deck underlay for elevated sections.
+      if (!isUnderground) {
+        ctx.strokeStyle = theme.isLight ? 'rgba(100, 116, 139, 0.34)' : 'rgba(51, 65, 85, 0.72)';
+        ctx.lineWidth = (inRoute ? 10.5 : 8) * Math.max(0.7, styleZoom());
+        ctx.stroke();
+      }
+      ctx.strokeStyle = line.color;
+      ctx.lineWidth = (inRoute ? 7.2 : 4.8) * Math.max(0.7, styleZoom());
       if (isUnderground) ctx.setLineDash([6, 5]);
       if (inRoute || !dimmedByFilter) {
         ctx.shadowColor = line.glow;
@@ -908,63 +1063,15 @@ function drawScene() {
     }
   });
 
-  // Draw a high-contrast vehicle symbol at overview zoom, with 3D coaches on closer views.
   trains.forEach(t => {
-    const line = LINES[t.lineId];
     if (activeLineFilter !== 'all' && activeLineFilter !== t.lineId) {
       t._screen = null;
       return;
     }
-
     const center = getTrainWorldPos(t);
-    const location = project(center.x, center.y, center.z + 3);
+    const location = project(center.x, center.y, center.z);
     t._screen = { x: location.sx, y: location.sy };
-
-    if (smallLayout.matches || camera.zoom < 0.9) {
-      const radius = hoveredTrain === t ? 5.5 : 4.5;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(location.sx, location.sy, radius, 0, 2 * Math.PI);
-      ctx.shadowColor = line.color;
-      ctx.shadowBlur = 10;
-      ctx.fillStyle = line.color;
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = theme.isLight ? '#172033' : '#f1f5f9';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(location.sx, location.sy, 1.65, 0, 2 * Math.PI);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-      ctx.restore();
-      return;
-    }
-
-    const coachCount = 6;
-    const coachLen = 12;
-    const gapLen = 0.7; // Tight realistic accordion coupling (no detached floating boxes!)
-    const coaches = [];
-
-    for (let c = 0; c < coachCount; c++) {
-      const frontDist = (coachCount * 0.5 - c) * (coachLen + gapLen) - gapLen * 0.5;
-      const rearDist = frontDist - coachLen;
-      const pFront = stepAlongLine(t.lineId, t.pos, t.dir, frontDist);
-      const pRear = stepAlongLine(t.lineId, t.pos, t.dir, rearDist);
-      const midScreen = project((pFront.x + pRear.x) * 0.5, (pFront.y + pRear.y) * 0.5, pFront.z);
-      coaches.push({
-        pFront, pRear,
-        isLead: c === 0,
-        isTail: c === coachCount - 1,
-        depth: midScreen.depth
-      });
-    }
-
-    // Sort coaches back-to-front so 3D overlapping looks crisp at any camera rotation
-    coaches.sort((a, b) => a.depth - b.depth);
-    coaches.forEach(ch => {
-      draw3DCoach(ctx, project, ch.pRear, ch.pFront, line, ch.isLead, ch.isTail, hoveredTrain === t);
-    });
+    drawTrain(t, LINES[t.lineId]);
   });
 
   // 6. Stations (3D Pins + Labels)
@@ -998,22 +1105,43 @@ function drawScene() {
 
     // Pulsing halo for selected origin or destination
     if (isHighlighted) {
-      const r = (13 + Math.sin(pulsePhase) * 4) * Math.max(0.85, camera.zoom);
+      const r = (13 + Math.sin(pulsePhase) * 4) * Math.max(0.85, styleZoom());
       ctx.beginPath();
       ctx.arc(sp.sx, sp.sy, r, 0, Math.PI * 2);
       ctx.fillStyle = `${stationLine.color}47`;
       ctx.fill();
     }
 
-    // Station node circle
-    const radius = (s.interchange ? 7.5 : (isSelected || isDest || isHovered ? 6.8 : 4.8)) * Math.max(0.8, Math.min(1.25, camera.zoom));
-    ctx.beginPath();
-    ctx.arc(sp.sx, sp.sy, radius, 0, Math.PI * 2);
-    ctx.fillStyle = isHighlighted ? stationLine.color : theme.card;
-    ctx.fill();
-    ctx.lineWidth = s.interchange ? 3 : 2.2;
-    ctx.strokeStyle = isHighlighted ? theme.fg : stationLine.color;
-    ctx.stroke();
+    // Station node: multi-line capsule for interchanges, crisp ring for regular stations.
+    const radius = (s.interchange ? 8 : (isSelected || isDest || isHovered ? 6.8 : 4.8)) * Math.max(0.8, Math.min(1.25, camera.zoom));
+    if (s.interchange && s.lines.length > 1) {
+      const dotR = Math.max(3.2, radius * 0.44);
+      const spacing = dotR * 2.15;
+      const capW = spacing * (s.lines.length - 1) + dotR * 2 + 7;
+      const capH = dotR * 2 + 7;
+      ctx.beginPath();
+      ctx.roundRect(sp.sx - capW / 2, sp.sy - capH / 2, capW, capH, capH / 2);
+      ctx.fillStyle = isHighlighted ? theme.fg : theme.card;
+      ctx.fill();
+      ctx.lineWidth = isHighlighted ? 2.5 : 2;
+      ctx.strokeStyle = isHighlighted ? stationLine.color : (theme.isLight ? '#334155' : '#e2e8f0');
+      ctx.stroke();
+      const startX = sp.sx - spacing * (s.lines.length - 1) / 2;
+      s.lines.forEach((lid, idx) => {
+        ctx.beginPath();
+        ctx.arc(startX + idx * spacing, sp.sy, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = LINES[lid].color;
+        ctx.fill();
+      });
+    } else {
+      ctx.beginPath();
+      ctx.arc(sp.sx, sp.sy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = isHighlighted ? stationLine.color : theme.card;
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = isHighlighted ? theme.fg : stationLine.color;
+      ctx.stroke();
+    }
 
     const isHub = keyHubs.has(s.id);
     // The exit popup names the station, and its gate badges would cover the canvas label.
@@ -1058,6 +1186,17 @@ function drawScene() {
     ctx.textBaseline = 'middle';
     ctx.fillText(text, sp.sx, box.top + 9.5);
   }
+  // Subtle atmospheric vignette so the 3D city diorama sits softly in the frame.
+  const vignette = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.34, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, theme.isLight ? 'rgba(20, 28, 43, 0.08)' : 'rgba(4, 7, 15, 0.42)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, w, h);
+
+  // Sync rotating compass needle with camera yaw.
+  const compassNeedle = document.getElementById('compassNeedle');
+  if (compassNeedle) compassNeedle.style.transform = `rotate(${Math.round(camera.rot * 180 / Math.PI)}deg)`;
+
   drawExitGates();
   positionExitPopup();
 }
@@ -1185,7 +1324,7 @@ function gestureCenter(points) {
 
 function changeZoom(value) {
   camera.overview = false;
-  camera.targetZoom = Math.max(0.22, Math.min(2.4, value));
+  camera.targetZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
 }
 
 canvas.addEventListener('pointerdown', e => {
@@ -1294,7 +1433,12 @@ canvas.addEventListener('pointerleave', clearMapHover);
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   const factor = e.deltaY > 0 ? 0.9 : 1.11;
+  const point = canvasPoint(e);
+  const before = mapOffset(point, camera.targetZoom);
   changeZoom(camera.targetZoom * factor);
+  const after = mapOffset(point, camera.targetZoom);
+  camera.targetX += before.x - after.x;
+  camera.targetY += before.y - after.y;
 }, { passive: false });
 
 // =========================================================================
@@ -1419,6 +1563,12 @@ function selectStation(stationId) {
   stationBody.scrollTop = 0;
 
   document.getElementById('drawerStationName').textContent = st.name;
+  const kannadaEl = document.getElementById('drawerStationKannada');
+  const kannadaName = STATION_KANNADA[st.id] || '';
+  kannadaEl.textContent = kannadaName;
+  kannadaEl.hidden = !kannadaName;
+  const primaryLine = LINES[st.lines.includes(activeLineFilter) ? activeLineFilter : st.lines[0]];
+  document.getElementById('stationHeader').style.setProperty('--station-line-color', primaryLine.color);
   document.getElementById('drawerStationMeta').textContent = [
     st.interchange ? 'Interchange' : '', st.type, st.aliases?.length ? `Also known as ${st.aliases.join(', ')}` : ''
   ].filter(Boolean).join(' · ');
@@ -1713,36 +1863,47 @@ function updatePlatformGuidance() {
     </button>`;
   }
 
+  const pfPill = firstLeg.platform
+    ? `<a class="platform-pf-pill" href="${firstLeg.platform.source}">PF ${firstLeg.platform.number}</a>`
+    : '';
+
   let html = `
-    <!-- HERO PLATFORM ANSWER CARD -->
-    <div class="trip-boarding rounded-xl border-2 p-4 space-y-3 shadow-sm" style="--line-color:${line.color}; border-color: ${line.color}; background: linear-gradient(135deg, ${line.color}18, transparent 70%);">
-      <div class="flex items-center justify-between gap-2">
-        <span class="trip-kicker">Your platform</span>
-        <span class="text-xs font-medium text-[var(--muted-foreground)]">${countLabel(totalStops, 'stop')} · ${countLabel(legs.length - 1, 'transfer')}</span>
+    <!-- HERO BMRCL OVERHEAD PLATFORM SIGN & PIDS CARD -->
+    <div class="trip-boarding" style="--line-color:${line.color}; --line-fg:${line.fasciaFg};">
+      <div class="platform-fascia">
+        <span class="platform-fascia-line">${line.name}</span>
+        <span class="platform-fascia-meta">
+          <span>${countLabel(totalStops, 'stop')}${legs.length > 1 ? ` · ${countLabel(legs.length - 1, 'transfer')}` : ''}</span>
+          ${pfPill}
+        </span>
       </div>
 
-      <div class="trip-platform">
-        <span class="trip-platform-arrow" aria-hidden="true">→</span>
-        <div class="min-w-0">
-          <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[0.7rem] font-bold uppercase tracking-wide text-white" style="background:${line.color}">${line.name}</span>
-          <div class="trip-platform-towards">Towards ${firstLeg.towards}</div>
-          <div class="trip-platform-note">${platformNote(firstLeg)}</div>
+      <div class="trip-boarding-body">
+        <div class="trip-platform">
+          <span class="trip-platform-arrow" aria-hidden="true">→</span>
+          <div class="min-w-0">
+            <span class="trip-kicker">Board platform</span>
+            <div class="trip-platform-towards">Towards ${firstLeg.towards}</div>
+            <div class="trip-platform-note">${platformNote(firstLeg)}</div>
+          </div>
         </div>
-      </div>
 
-      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2">
-        <p class="text-sm font-semibold">Next train</p>
-        <div data-next-line="${line.id}" data-direction="${firstLeg.dir === 1 ? 'fwd' : 'bwd'}"
-          data-next-destination="${firstLeg.stations.at(-1)}"></div>
-      </div>
+        <div class="pids-board">
+          <div class="pids-header">
+            <span class="pids-label"><span class="pids-dot" aria-hidden="true"></span>Next train · PIDS</span>
+            <span class="pids-label">IST</span>
+          </div>
+          <div data-next-line="${line.id}" data-direction="${firstLeg.dir === 1 ? 'fwd' : 'bwd'}"
+            data-next-destination="${firstLeg.stations.at(-1)}"></div>
+        </div>
 
-      <div class="boarding-sign-detail rounded-lg bg-[var(--background)]/80 border border-[var(--border)] px-3 py-2 text-xs leading-relaxed">
-        Follow signs for <strong>"Towards ${firstLeg.towards}"</strong>.
-        ${legs.length === 1
-          ? `<strong>${destStation.name}</strong> is <strong>${countLabel(firstLeg.stops, 'stop')}</strong> in this direction.`
-          : `Ride <strong>${countLabel(firstLeg.stops, 'stop')}</strong> and get off at <strong>${STATIONS[firstLeg.stations[firstLeg.stations.length - 1]].name}</strong> to interchange.`
-        }
-      </div>
+        <div class="boarding-sign-detail rounded-lg bg-[var(--background)]/80 border border-[var(--border)] px-3 py-2 text-xs leading-relaxed">
+          Follow overhead signs for <strong>"Towards ${firstLeg.towards}"</strong>.
+          ${legs.length === 1
+            ? `<strong>${destStation.name}</strong> is <strong>${countLabel(firstLeg.stops, 'stop')}</strong> in this direction.`
+            : `Ride <strong>${countLabel(firstLeg.stops, 'stop')}</strong> and get off at <strong>${STATIONS[firstLeg.stations[firstLeg.stations.length - 1]].name}</strong> to interchange.`
+          }
+        </div>
   `;
 
   // Every step stays visible: each change of train names the platform to look for next.
@@ -1754,7 +1915,10 @@ function updatePlatformGuidance() {
     html += `<li class="trip-step" style="--line-color:${l.color}">
       <span class="trip-step-dot" aria-hidden="true"></span>
       <div class="min-w-0">
-        <p class="trip-step-title">${idx === 0 ? `Board at ${STATIONS[leg.stations[0]].name}` : `Change at ${STATIONS[leg.stations[0]].name}`}</p>
+        <p class="trip-step-title">
+          <span>${idx === 0 ? `Board at ${STATIONS[leg.stations[0]].name}` : `Change at ${STATIONS[leg.stations[0]].name}`}</span>
+          ${idx > 0 ? '<span class="trip-interchange-badge">Interchange</span>' : ''}
+        </p>
         <p class="trip-step-line">${l.name} · ${idx === 0 ? `towards ${leg.towards}` : platformNote(leg)}</p>
         <p class="trip-step-meta">${countLabel(leg.stops, 'stop')} · ${last ? 'Get off at' : 'Change at'}
           <button type="button" class="trip-stop-link" data-exits="${alightId}">${STATIONS[alightId].name}</button></p>
@@ -1763,6 +1927,7 @@ function updatePlatformGuidance() {
   });
   html += `</ol>
       ${exitButton(selectedDestId, `Exit gates at ${destStation.name}`)}
+      </div>
     </div>`;
 
   // Stop-by-stop list: tap any stop to see its exit gates.
@@ -1801,8 +1966,31 @@ function updatePlatformGuidance() {
     sy: 118 + x * 3.8 + y * 6 - z * 15,
     depth: x * 3.8 + y * 6
   });
+  // Draw a minimal Namma Metro station backdrop: track bed, platform slab, yellow safety line & overhead fascia.
+  function previewPoly(pts, fill) {
+    preview.beginPath();
+    pts.forEach(([x, y, z], idx) => {
+      const p = previewProject(x, y, z);
+      if (idx === 0) preview.moveTo(p.sx, p.sy);
+      else preview.lineTo(p.sx, p.sy);
+    });
+    preview.closePath();
+    preview.fillStyle = fill;
+    preview.fill();
+  }
+  // Track bed & steel rails
+  previewPoly([[-8, -5, -0.8], [36, -5, -0.8], [36, 4.2, -0.8], [-8, 4.2, -0.8]], theme.isLight ? '#cbd5e1' : '#0f172a');
+  previewPoly([[-8, -2.0, -0.5], [36, -2.0, -0.5], [36, -1.5, -0.5], [-8, -1.5, -0.5]], '#64748b');
+  previewPoly([[-8, 1.5, -0.5], [36, 1.5, -0.5], [36, 2.0, -0.5], [-8, 2.0, -0.5]], '#64748b');
+  // Overhead line-colored fascia strip
+  previewPoly([[-4, -6.5, 11.4], [32, -6.5, 11.4], [32, -6.5, 10.2], [-4, -6.5, 10.2]], line.color);
+  // 3D Train coaches
   draw3DCoach(preview, previewProject, { x: 0, y: 0, z: 0 }, { x: 13, y: 0, z: 0 }, line, false, false);
   draw3DCoach(preview, previewProject, { x: 13.5, y: 0, z: 0 }, { x: 28, y: 0, z: 0 }, line, true, false);
+  // Foreground concrete platform edge & yellow tactile safety line
+  previewPoly([[-8, 4.1, 1.0], [36, 4.1, 1.0], [36, 14, 1.0], [-8, 14, 1.0]], theme.isLight ? '#e7e4dc' : '#1e293b');
+  previewPoly([[-8, 4.1, -0.8], [36, 4.1, -0.8], [36, 4.1, 1.0], [-8, 4.1, 1.0]], theme.isLight ? '#b8b4aa' : '#0f172a');
+  previewPoly([[-8, 4.7, 1.05], [36, 4.7, 1.05], [36, 5.45, 1.05], [-8, 5.45, 1.05]], '#f59e0b');
 }
 
 function stationDirections(station, line) {
@@ -2247,6 +2435,9 @@ document.getElementById('tiltToggle').addEventListener('click', e => {
 document.getElementById('rotateBtn').addEventListener('click', () => {
   camera.targetRot += Math.PI / 6;
 });
+document.getElementById('compassBtn')?.addEventListener('click', () => {
+  camera.targetRot = Math.abs(camera.targetRot) < 0.05 ? -0.20 : 0;
+});
 
 // Origin and destination use the same searchable, color-coded station rows.
 const sortedStations = Object.values(STATIONS).sort((a, b) => a.name.localeCompare(b.name));
@@ -2429,7 +2620,10 @@ function saveRecentTrip(fromId, toId) {
 function renderRecentTrips() {
   const markup = recentTrips.length ? `<div class="recent-trips-header">
     <h2 class="recent-trips-heading">Recent trips</h2>
-    <button type="button" class="clear-recent-trips">Clear recent trips</button>
+    <button type="button" class="clear-recent-trips" aria-label="Clear recent trips">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+      <span>Clear</span>
+    </button>
   </div>
     <div class="recent-trips-list">${recentTrips.map(([from, to]) => `
       <button type="button" class="recent-trip" data-from="${from}" data-to="${to}"
@@ -2437,8 +2631,9 @@ function renderRecentTrips() {
         <span class="recent-trip-dots">${STATIONS[from].lines.map(lineId => stationBadge(lineId, true)).join('')}</span>
         <span>${STATIONS[from].name}</span><span aria-hidden="true" class="recent-trip-arrow">→</span><span>${STATIONS[to].name}</span>
       </button>`).join('')}</div>` : '';
-  for (const id of ['recentTrips', 'originRecentTrips']) {
+  for (const id of ['recentTrips', 'originRecentTrips', 'homeRecentTrips']) {
     const container = document.getElementById(id);
+    if (!container) continue;
     if (container.innerHTML !== markup) container.innerHTML = markup;
     // The map copy is only useful before a station is open; the Trip copy only shows while choosing an origin.
     container.hidden = !recentTrips.length || (id === 'recentTrips' && Boolean(selectedStationId));
@@ -2455,12 +2650,25 @@ function openTrip(fromId, toId) {
   if (smallLayout.matches) planMobileTrip();
 }
 
-for (const id of ['recentTrips', 'originRecentTrips']) {
-  document.getElementById(id).addEventListener('click', event => {
+let clearConfirmTimer = null;
+for (const id of ['recentTrips', 'originRecentTrips', 'homeRecentTrips']) {
+  document.getElementById(id)?.addEventListener('click', event => {
     const trip = event.target.closest('button[data-from]');
     if (trip) openTrip(trip.dataset.from, trip.dataset.to);
-    if (!event.target.closest('.clear-recent-trips')) return;
-    if (!window.confirm('Clear all recent trips saved on this device?')) return;
+    const clearBtn = event.target.closest('.clear-recent-trips');
+    if (!clearBtn) return;
+    if (!clearBtn.classList.contains('is-confirming')) {
+      clearBtn.classList.add('is-confirming');
+      clearBtn.querySelector('span').textContent = 'Confirm clear?';
+      window.clearTimeout(clearConfirmTimer);
+      clearConfirmTimer = window.setTimeout(() => {
+        clearBtn.classList.remove('is-confirming');
+        const label = clearBtn.querySelector('span');
+        if (label) label.textContent = 'Clear';
+      }, 4000);
+      return;
+    }
+    window.clearTimeout(clearConfirmTimer);
     try {
       localStorage.removeItem(recentTripsStorageKey);
     } catch {
