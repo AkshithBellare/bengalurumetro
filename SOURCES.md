@@ -52,3 +52,7 @@ The [community GTFS snapshot](https://github.com/Vonter/bmrcl-gtfs#caveat) dated
 The Pink Line view shows the published terminal operating times and frequencies from the [13 November 2026 release](https://pbs.twimg.com/media/HXAg1_KaMAAVaK8.jpg). The updated Yellow weekday view shows the frequencies from the [14 November 2026 release](https://pbs.twimg.com/media/HXF-9Q2bcAA2sz8.jpg), effective 16 November, and gives the first and last times from the August snapshot as a dated reference. These notices lack individual stop arrival times, so the site uses published frequencies in place of a precise next-arrival prediction where applicable.
 
 Train markers and distance-to-station estimates use the same dated community trip records as the timetable. Train positions interpolate between scheduled arrivals and departures along the mapped rail alignments. An approaching train must serve the selected station and, for a planned journey, the next transfer or destination. Frequency-only service has no map markers or distance estimates. No live train tracking feed is used.
+
+## Station interaction audio
+
+The optional station-selection sound is an original two-note cue generated in the browser, off by default. For a future recording-based version, first identify a short Namma Metro chime or ambient cue with documented reuse rights from the operator or rights holder. Verify that the license covers the audio itself and any edits, credit the recording and its license, and keep the sound opt-in. Avoid spoken announcements for a routine station-selection cue.

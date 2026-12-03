@@ -153,7 +153,6 @@ let trafficTime = 0;
 // =========================================================================
 let trains = [];
 let lastTrainUpdate = -Infinity;
-let pinnedTrainId = null;
 
 function sampleLinePos(lineId, pos, dir) {
   const line = LINES[lineId];
@@ -673,7 +672,6 @@ function tick(now) {
     trains = scheduledTrainsAt();
     hoveredTrain = trains.find(train => train.id === selectedTrainId) ?? null;
     lastTrainUpdate = now;
-    refreshTrainPopup();
   }
 
   drawScene();
@@ -934,7 +932,7 @@ function drawScene() {
       ctx.fillStyle = theme.isLight ? '#172033' : '#f1f5f9';
       ctx.fill();
       ctx.strokeStyle = line.color;
-      ctx.lineWidth = hoveredTrain === t || pinnedTrainId === t.id ? 3 : 1.8;
+      ctx.lineWidth = hoveredTrain === t ? 3 : 1.8;
       ctx.stroke();
       ctx.fillStyle = line.color;
       ctx.fillRect(-5, -1, 7, 2);
@@ -965,7 +963,7 @@ function drawScene() {
     // Sort coaches back-to-front so 3D overlapping looks crisp at any camera rotation
     coaches.sort((a, b) => a.depth - b.depth);
     coaches.forEach(ch => {
-      draw3DCoach(ctx, project, ch.pRear, ch.pFront, line, ch.isLead, ch.isTail, hoveredTrain === t || pinnedTrainId === t.id);
+      draw3DCoach(ctx, project, ch.pRear, ch.pFront, line, ch.isLead, ch.isTail, hoveredTrain === t);
     });
   });
 
@@ -1198,79 +1196,21 @@ function showTrainTooltip(train, x, y, width) {
   tooltip.classList.remove('hidden');
 }
 
-const trainPopup = document.getElementById('trainArrivalPopup');
-const closeTrainPopup = document.getElementById('closeTrainPopup');
-
-function hideTrainPopup() {
-  pinnedTrainId = null;
-  trainPopup.hidden = true;
-}
-
 function arrivalCountdown(seconds) {
   if (seconds <= 0) return 'Due now';
   if (seconds < 60) return 'Arriving in less than a minute';
-  const minutes = Math.ceil(seconds / 60);
-  return `Arriving in about ${minutes} min`;
+  return `Arriving in about ${Math.ceil(seconds / 60)} min`;
 }
 
-function refreshTrainPopup() {
-  if (!pinnedTrainId) return;
-  const train = trains.find(vehicle => vehicle.id === pinnedTrainId);
-  if (!train || (activeLineFilter !== 'all' && activeLineFilter !== train.lineId)) {
-    const hadFocus = trainPopup.contains(document.activeElement);
-    hideTrainPopup();
-    if (hadFocus) canvas.focus({ preventScroll: true });
-    return;
-  }
-  const line = LINES[train.lineId];
-  const [index, arrival] = train.stops[train.nextIndex];
-  const stop = STATIONS[line.stations[index]].name;
-  document.getElementById('trainPopupHeading').textContent = `${line.name} · Towards ${STATIONS[line.stations[train.terminal]].name}`;
-  document.getElementById('trainPopupStatus').textContent = train.atStation ? 'At station' : arrivalCountdown(arrival - train.elapsed);
-  document.getElementById('trainPopupStop').textContent = train.atStation ? stop : `Next stop: ${stop}`;
-}
-
-closeTrainPopup.addEventListener('click', () => {
-  hideTrainPopup();
-  canvas.focus({ preventScroll: true });
-});
-trainPopup.addEventListener('keydown', event => {
-  if (event.key === 'Escape') closeTrainPopup.click();
-});
-
-canvas.addEventListener('pointerup', e => {
-  const start = mapPointers.get(e.pointerId);
+canvas.addEventListener('pointerup', event => {
+  const start = mapPointers.get(event.pointerId);
   if (!start) return;
-  const point = canvasPoint(e);
+  const point = canvasPoint(event);
   const tap = !mapDragged && Math.hypot(point.x - start.x, point.y - start.y) < 6;
-  mapPointers.delete(e.pointerId);
+  mapPointers.delete(event.pointerId);
   if (!tap) return;
-  const stationId = stationAt(point.x, point.y, e.pointerType === 'touch' ? 24 : 18);
-  const station = STATIONS[stationId]?._screen;
-  const label = station?.label;
-  const targetsStation = station && (Math.hypot(point.x - station.x, point.y - station.y) <= 8
-    || (label && point.x >= label.left && point.x <= label.right && point.y >= label.top && point.y <= label.bottom));
-
-  let nearest = null;
-  let distance = stationId ? 12 : 18;
-  for (const train of trains) {
-    if (!train._screen) continue;
-    const current = Math.hypot(point.x - train._screen.x, point.y - train._screen.y);
-    if (current < distance) {
-      distance = current;
-      nearest = train;
-    }
-  }
-  if (nearest && !targetsStation) {
-    clearMapHover();
-    pinnedTrainId = nearest.id;
-    refreshTrainPopup();
-    trainPopup.hidden = false;
-    closeTrainPopup.focus({ preventScroll: true });
-  } else {
-    hideTrainPopup();
-    if (stationId) selectStation(stationId);
-  }
+  const stationId = stationAt(point.x, point.y, event.pointerType === 'touch' ? 24 : 18);
+  if (stationId) selectStation(stationId);
 });
 
 for (const event of ['pointercancel', 'lostpointercapture']) {
@@ -1335,7 +1275,7 @@ function selectStation(stationId) {
   const st = STATIONS[stationId];
   if (!st) return;
   selectedStationId = stationId;
-  hideTrainPopup();
+  playStationSound();
 
   // Focus 3D camera on the station
   camera.targetX = st.x;
@@ -1527,14 +1467,54 @@ function arrivalMarkup(arrival, approach) {
     <a href="${arrival.source}" class="text-xs underline text-[var(--muted-foreground)]">${arrival.note}</a>`;
 }
 
+function renderStationArrival(station, boardings) {
+  const summary = document.getElementById('stationArrival');
+  const candidates = boardings.map(boarding => ({
+    ...boarding, seconds: boarding.approach?.seconds ?? boarding.arrival.waitSeconds
+  })).filter(boarding => Number.isFinite(boarding.seconds));
+  const next = candidates.sort((a, b) => a.seconds - b.seconds)[0];
+  let markup;
+  if (next) {
+    const { lineId, direction, arrival, approach, seconds } = next;
+    const line = LINES[lineId];
+    const towards = approach ? STATIONS[line.stations[approach.terminal]].name : line.termini[direction];
+    const headline = seconds === 0 ? 'Train at station' : seconds < 3600 ? arrivalCountdown(seconds) : arrival.value;
+    markup = `<p class="text-lg font-bold text-[var(--positive)]">${headline}</p>
+      <p class="text-sm">${stationBadge(lineId)} Towards ${towards}</p>
+      <a href="${arrival.source}" class="text-xs underline text-[var(--muted-foreground)]">${arrival.note.startsWith('Published') ? arrival.note : 'Timetable estimate'}</a>`;
+  } else {
+    const frequencies = station.lines.map(lineId => boardings.find(boarding => boarding.lineId === lineId &&
+      boarding.arrival.note.startsWith('Published frequency'))).filter(Boolean);
+    markup = frequencies.length ? frequencies.map(({ lineId, arrival }) =>
+      `<p class="text-sm">${stationBadge(lineId)} ${arrival.value}</p>
+        <a href="${arrival.source}" class="text-xs underline text-[var(--muted-foreground)]">Published frequency · individual arrival times unavailable</a>`).join('')
+      : '<p class="text-sm text-[var(--muted-foreground)]">No upcoming arrival estimate available.</p>';
+  }
+  if (summary.innerHTML !== markup) summary.innerHTML = markup;
+}
+
 function refreshTrainTimes() {
   if (!selectedStationId) return;
   const now = new Date();
   const vehicles = scheduledTrainsAt(now);
+  const station = STATIONS[selectedStationId];
+  const boardings = new Map();
+  for (const lineId of station.lines) {
+    for (const direction of stationDirections(station, LINES[lineId])) {
+      const arrival = arrivalPresentation(station.id, lineId, direction, null, now);
+      const approach = approachingTrain(vehicles, station.id, lineId, direction);
+      boardings.set(`${lineId}:${direction}`, { lineId, direction, arrival, approach });
+    }
+  }
+  renderStationArrival(station, [...boardings.values()]);
   document.querySelectorAll('[data-next-line]').forEach(card => {
     const { nextLine, direction, nextDestination } = card.dataset;
-    const approach = approachingTrain(vehicles, selectedStationId, nextLine, direction, nextDestination);
-    const arrival = arrivalPresentation(selectedStationId, nextLine, direction, nextDestination, now);
+    const boarding = nextDestination ? {
+      approach: approachingTrain(vehicles, station.id, nextLine, direction, nextDestination),
+      arrival: arrivalPresentation(station.id, nextLine, direction, nextDestination, now)
+    } : boardings.get(`${nextLine}:${direction}`);
+    if (!boarding) return;
+    const { approach, arrival } = boarding;
     if (approach?.seconds === 0) arrival.value = 'Due now';
     const markup = arrivalMarkup(arrival, approach);
     if (card.innerHTML !== markup) card.innerHTML = markup;
@@ -1701,6 +1681,64 @@ cityToggle.addEventListener('click', () => {
   showCity = !showCity;
   cityToggle.textContent = showCity ? 'City on' : 'City off';
   cityToggle.setAttribute('aria-pressed', String(showCity));
+});
+
+const stationSoundToggle = document.getElementById('stationSoundToggle');
+const SoundContext = window.AudioContext || window.webkitAudioContext;
+let stationAudio;
+let stationSoundOn = false;
+let lastChime = -Infinity;
+
+try {
+  stationSoundOn = localStorage.getItem('namma-metro-station-sound') === 'on';
+} catch {
+  // Sound remains optional in browsers that block storage.
+}
+
+function updateStationSoundButton() {
+  stationSoundToggle.setAttribute('aria-pressed', String(stationSoundOn));
+  stationSoundToggle.textContent = stationSoundOn ? 'Station sound on' : 'Station sound off';
+}
+
+async function playStationSound() {
+  if (!stationSoundOn || !SoundContext) return;
+  if (performance.now() - lastChime < 280) return;
+  lastChime = performance.now();
+  try {
+    stationAudio ??= new SoundContext();
+    if (stationAudio.state === 'suspended') await stationAudio.resume();
+    if (!stationSoundOn || stationAudio.state !== 'running') return;
+    const start = stationAudio.currentTime;
+    [659.25, 880].forEach((frequency, index) => {
+      const time = start + index * 0.085;
+      const tone = stationAudio.createOscillator();
+      const envelope = stationAudio.createGain();
+      tone.type = 'sine';
+      tone.frequency.value = frequency;
+      envelope.gain.setValueAtTime(0.0001, time);
+      envelope.gain.exponentialRampToValueAtTime(0.11, time + 0.016);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, time + 0.17);
+      tone.connect(envelope);
+      envelope.connect(stationAudio.destination);
+      tone.start(time);
+      tone.stop(time + 0.18);
+    });
+  } catch {
+    // Audio availability does not affect station selection.
+  }
+}
+
+stationSoundToggle.hidden = !SoundContext;
+updateStationSoundButton();
+stationSoundToggle.addEventListener('click', () => {
+  stationSoundOn = !stationSoundOn;
+  updateStationSoundButton();
+  try {
+    localStorage.setItem('namma-metro-station-sound', stationSoundOn ? 'on' : 'off');
+  } catch {
+    // Keep the preference for this session.
+  }
+  if (stationSoundOn) playStationSound();
 });
 
 // Camera controls

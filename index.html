@@ -75,6 +75,8 @@
       <button id="resetCamera" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--accent)] text-xs font-medium transition-colors shrink-0" title="Reset 3D camera">
         Reset 3D
       </button>
+      <button id="stationSoundToggle" type="button" aria-pressed="false"
+        class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 text-xs font-medium">Station sound off</button>
         </div>
       </details>
     </div>
@@ -116,16 +118,6 @@
 
       <!-- Hover Tooltip for Trains & Stations -->
       <div id="mapTooltip" class="hidden pointer-events-none absolute z-20 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 glass-panel shadow-lg text-xs max-w-xs"></div>
-
-      <section id="trainArrivalPopup" class="train-arrival-popup" aria-labelledby="trainPopupHeading" hidden>
-        <div>
-          <h2 id="trainPopupHeading" class="text-xs font-semibold">Train arrival</h2>
-          <p id="trainPopupStatus" class="font-bold text-[var(--foreground)]"></p>
-          <p id="trainPopupStop" class="text-sm text-[var(--foreground)]"></p>
-          <p class="text-xs text-[var(--muted-foreground)]">Timetable estimate</p>
-        </div>
-        <button id="closeTrainPopup" type="button" aria-label="Close train arrival" class="rounded-md hover:bg-[var(--accent)]">×</button>
-      </section>
 
       <!-- Bottom-left Map Controls & Legend -->
       <div class="absolute bottom-3 left-3 z-10 flex flex-col gap-2 pointer-events-none">
@@ -174,6 +166,11 @@
 
       <!-- Scrollable Drawer Body -->
       <div id="stationBody" class="flex-1 overflow-y-auto p-4 space-y-4">
+
+        <section aria-labelledby="stationArrivalHeading" class="rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2">
+          <h3 id="stationArrivalHeading" class="text-xs font-semibold">Next train at this station</h3>
+          <div id="stationArrival"></div>
+        </section>
 
         <!-- Destination Selector -->
         <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-2.5">

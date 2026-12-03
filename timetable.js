@@ -146,8 +146,11 @@ function arrivalPresentation(stationId, lineId, direction, destinationId, now = 
       const nowTime = new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(11, 16);
       if (nowTime < bounds.first || nowTime >= bounds.last) {
         const tomorrow = nowTime >= bounds.last;
-        const next = tomorrow ? publishedPinkBounds(direction, serviceDay(date, 1).toISOString().slice(0, 10)) : bounds;
-        return { value: `${tomorrow ? 'Tomorrow ' : ''}${next.first} IST`, note: 'Published first departure', source: notice };
+        const nextDate = tomorrow ? serviceDay(date, 1).toISOString().slice(0, 10) : date;
+        const next = tomorrow ? publishedPinkBounds(direction, nextDate) : bounds;
+        const waitSeconds = (Date.parse(`${nextDate}T${next.first}:00+05:30`) - now.getTime()) / 1000;
+        return { value: `${tomorrow ? 'Tomorrow ' : ''}${next.first} IST`, waitSeconds,
+          note: 'Published first departure', source: notice };
       }
     }
     return { value: publishedFrequency(lineId, date), note: 'Published frequency · individual arrivals unavailable', source: notice };
