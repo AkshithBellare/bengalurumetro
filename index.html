@@ -27,6 +27,7 @@
       if (themePreference === 'system') applyTheme();
     });
   </script>
+  <link rel="icon" type="image/png" sizes="128x128" href="metro-icon.png">
   <link rel="stylesheet" href="metro.css">
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-screen w-screen overflow-hidden select-none">
@@ -34,17 +35,9 @@
   <!-- Top Navigation / Controls Bar -->
   <header id="siteHeader" class="shrink-0 z-20 border-b border-[var(--border)] bg-[var(--card)]/95 glass-panel px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
     <div class="flex items-center gap-2.5 min-w-0">
-      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-600 via-emerald-500 to-amber-500 flex items-center justify-center text-white font-bold text-sm shadow-sm shrink-0">
-        M
-      </div>
+      <img src="metro-icon.png" width="32" height="32" alt="" class="w-8 h-8 shrink-0">
       <div class="min-w-0">
-        <div class="site-identity flex items-center gap-2">
-          <h1 class="font-semibold text-sm sm:text-base tracking-tight truncate">Namma Metro</h1>
-          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-[var(--positive)] border border-emerald-500/25 shrink-0">
-            <span class="w-2 h-2 rounded-full bg-emerald-500 pulse-dot"></span>
-            Simulated trains
-          </span>
-        </div>
+        <h1 class="font-semibold text-sm sm:text-base tracking-tight truncate">Namma Metro</h1>
         <p class="text-xs text-[var(--muted-foreground)] hidden sm:block">Bengaluru metro route planner</p>
       </div>
     </div>

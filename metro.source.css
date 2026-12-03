@@ -58,14 +58,6 @@
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
     }
-    .pulse-dot {
-      animation: pulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
-    }
-    @keyframes pulseRing {
-      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-      70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
-      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-    }
     /* Custom thin scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -83,9 +75,6 @@
       color: var(--foreground);
     }
     .metro-dialog::backdrop { background: rgb(2 6 23 / 65%); }
-    @media (prefers-reduced-motion: reduce) {
-      .pulse-dot { animation: none; }
-    }
 
 #emptyHint[hidden] { display: none; }
 
@@ -210,7 +199,6 @@ body { height: var(--app-height, 100dvh); width: 100%; }
 
 @media (max-width: 639px) {
   #siteHeader { gap: 0.35rem; padding-bottom: 0.35rem; }
-  .site-identity { flex-wrap: wrap; column-gap: 0.45rem; row-gap: 0.15rem; }
   #siteHeader > label { font-size: 0; }
   #themeSelect { min-height: 44px; font-size: 0.875rem; }
   .line-toolbar { width: 100%; }
