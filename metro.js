@@ -798,6 +798,7 @@ function draw3DCoach(ctx, project, pRear, pFront, line, isLead, isTail, isHovere
 function drawScene() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
+  if (!w || !h) return;
   ctx.clearRect(0, 0, w, h);
 
   // Background
@@ -920,23 +921,23 @@ function drawScene() {
     const location = project(center.x, center.y, center.z + 3);
     t._screen = { x: location.sx, y: location.sy };
 
-    if (camera.zoom < 0.9) {
-      const ahead = stepAlongLine(t.lineId, t.pos, t.dir, 4);
-      const nose = project(ahead.x, ahead.y, ahead.z + 3);
-      const angle = Math.atan2(nose.sy - location.sy, nose.sx - location.sx);
+    if (smallLayout.matches || camera.zoom < 0.9) {
+      const radius = hoveredTrain === t ? 5.5 : 4.5;
       ctx.save();
-      ctx.translate(location.sx, location.sy);
-      ctx.rotate(angle);
       ctx.beginPath();
-      ctx.roundRect(-9, -4.5, 18, 9, 3);
-      ctx.fillStyle = theme.isLight ? '#172033' : '#f1f5f9';
-      ctx.fill();
-      ctx.strokeStyle = line.color;
-      ctx.lineWidth = hoveredTrain === t ? 3 : 1.8;
-      ctx.stroke();
+      ctx.arc(location.sx, location.sy, radius, 0, 2 * Math.PI);
+      ctx.shadowColor = line.color;
+      ctx.shadowBlur = 10;
       ctx.fillStyle = line.color;
-      ctx.fillRect(-5, -1, 7, 2);
-      ctx.fillRect(4, -2.5, 2, 5);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = theme.isLight ? '#172033' : '#f1f5f9';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(location.sx, location.sy, 1.65, 0, 2 * Math.PI);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
       ctx.restore();
       return;
     }
@@ -1229,18 +1230,53 @@ canvas.addEventListener('wheel', e => {
 // =========================================================================
 const drawer = document.getElementById('stationDrawer');
 const stationBody = document.getElementById('stationBody');
-const stationDetailsToggle = document.getElementById('stationDetailsToggle');
+const mobileMapView = document.getElementById('mobileMapView');
+const mobileTripView = document.getElementById('mobileTripView');
+const mapSettings = document.querySelector('.map-settings');
+const mapExtraControls = document.getElementById('mapExtraControls');
 
-function setStationDetails(expanded) {
-  stationBody.hidden = !expanded;
-  stationDetailsToggle.setAttribute('aria-expanded', String(expanded));
-  stationDetailsToggle.textContent = expanded ? 'Hide details' : 'Show details';
+function moveMapControls() {
+  document.getElementById(smallLayout.matches ? 'mobileMapOptions' : 'desktopMapOptions').append(mapExtraControls);
+}
+moveMapControls();
+let pendingMobileTrip = false;
+
+function showMobileView(view) {
+  document.body.dataset.mobileView = view;
+  if (view === 'trip') {
+    mapSettings.open = false;
+    mobileTripView.setAttribute('aria-current', 'page');
+    mobileMapView.removeAttribute('aria-current');
+  } else {
+    mobileMapView.setAttribute('aria-current', 'page');
+    mobileTripView.removeAttribute('aria-current');
+  }
 }
 
-stationDetailsToggle.addEventListener('click', () => setStationDetails(stationBody.hidden));
-smallLayout.addEventListener('change', () => {
-  if (!smallLayout.matches) setStationDetails(true);
+function planMobileTrip() {
+  if (!selectedStationId) {
+    pendingMobileTrip = true;
+    showMobileView('map');
+    quickSearch.focus();
+    return;
+  }
+  showMobileView('trip');
+  if (selectedDestId) document.getElementById('drawerStationName').focus({ preventScroll: true });
+  else destinationSearch.focus({ preventScroll: true });
+}
+
+mobileMapView.addEventListener('click', () => {
+  pendingMobileTrip = false;
+  showMobileView('map');
 });
+mobileTripView.addEventListener('click', planMobileTrip);
+document.getElementById('mobilePlanTrip').addEventListener('click', planMobileTrip);
+smallLayout.addEventListener('change', () => {
+  moveMapControls();
+  pendingMobileTrip = false;
+  showMobileView('map');
+});
+
 const destinationSearch = document.getElementById('destinationSearch');
 const destinationLines = document.getElementById('destinationLines');
 const clearDestination = document.getElementById('clearDestination');
@@ -1265,9 +1301,8 @@ function chooseDestination(id) {
   destinationPicker.close();
   updatePlatformGuidance();
   if (smallLayout.matches && id) {
-    const result = document.getElementById('platformResult');
-    result.focus({ preventScroll: true });
-    result.scrollIntoView({ block: 'start' });
+    document.getElementById('platformResult').focus({ preventScroll: true });
+    stationBody.scrollTop = 0;
   }
 }
 
@@ -1285,7 +1320,10 @@ function selectStation(stationId) {
 
   document.getElementById('emptyHint').hidden = true;
   drawer.classList.remove('hidden');
-  setStationDetails(true);
+  if (smallLayout.matches) {
+    showMobileView(pendingMobileTrip ? 'trip' : 'map');
+    pendingMobileTrip = false;
+  }
   stationBody.scrollTop = 0;
 
   document.getElementById('drawerStationName').textContent = st.name;
@@ -1348,7 +1386,7 @@ function updatePlatformGuidance() {
 
   let html = `
     <!-- HERO PLATFORM ANSWER CARD -->
-    <div class="rounded-xl border-2 p-4 space-y-3 shadow-sm" style="border-color: ${line.color}; background: linear-gradient(135deg, ${line.color}18, transparent 70%);">
+    <div class="trip-boarding rounded-xl border-2 p-4 space-y-3 shadow-sm" style="border-color: ${line.color}; background: linear-gradient(135deg, ${line.color}18, transparent 70%);">
       <div class="flex items-center justify-between gap-2">
         <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide text-white" style="background:${line.color}">
           ${line.name}
@@ -1371,16 +1409,7 @@ function updatePlatformGuidance() {
           data-next-destination="${firstLeg.stations.at(-1)}"></div>
       </div>
 
-      <figure class="rounded-xl border border-[var(--border)] bg-[var(--background)] overflow-hidden">
-        <figcaption class="flex items-center justify-between flex-wrap gap-1 px-3 pt-2 text-xs text-[var(--muted-foreground)]">
-          <span>Train illustration</span>
-          <span class="font-mono text-[var(--destination-label)]">→ ${firstLeg.towards}</span>
-        </figcaption>
-        <canvas id="trainPreview" width="720" height="300" class="block w-full h-auto"
-          role="img" aria-label="Three-quarter view of a Namma Metro ${line.name} train"></canvas>
-      </figure>
-
-      <div class="rounded-lg bg-[var(--background)]/80 border border-[var(--border)] px-3 py-2 text-xs leading-relaxed">
+      <div class="boarding-sign-detail rounded-lg bg-[var(--background)]/80 border border-[var(--border)] px-3 py-2 text-xs leading-relaxed">
         
         Follow signs for <strong>"Towards ${firstLeg.towards}"</strong>.
         ${legs.length === 1
@@ -1394,8 +1423,8 @@ function updatePlatformGuidance() {
 
   // Multi-leg Interchange Breakdown OR Same-line Stops Preview
   if (legs.length > 1) {
-    html += `<div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-3">
-      <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Journey and transfers</div>
+    html += `<details class="trip-detail rounded-xl border border-[var(--border)] bg-[var(--background)] px-3.5">
+      <summary>Journey and transfers</summary>
       <div class="space-y-2.5">`;
 
     legs.forEach((leg, idx) => {
@@ -1422,7 +1451,7 @@ function updatePlatformGuidance() {
         </div>
       `;
     });
-    html += `</div></div>`;
+    html += `</div></details>`;
   } else {
     // Show compact stop-by-stop strip
     const stopsList = firstLeg.stations.map((sid, i) => {
@@ -1432,13 +1461,25 @@ function updatePlatformGuidance() {
       </span>`;
     }).join(' ');
     html += `
-      <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs leading-relaxed">
-        <div class="font-semibold text-[var(--muted-foreground)] uppercase tracking-wider mb-1.5">Stops along the way</div>
-        <div>${stopsList}</div>
-      </div>
+      <details class="trip-detail rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-sm leading-relaxed">
+        <summary>Stops along the way</summary>
+        <div class="pb-3">${stopsList}</div>
+      </details>
     `;
   }
 
+  html += `      <details class="train-illustration rounded-xl border border-[var(--border)] bg-[var(--background)] px-3">
+        <summary>Train illustration</summary>
+      <figure class="rounded-xl border border-[var(--border)] bg-[var(--background)] overflow-hidden">
+        <figcaption class="flex items-center justify-between flex-wrap gap-1 px-3 pt-2 text-xs text-[var(--muted-foreground)]">
+          <span class="font-mono text-[var(--destination-label)]">→ ${firstLeg.towards}</span>
+        </figcaption>
+        <canvas id="trainPreview" width="720" height="300" class="block w-full h-auto"
+          role="img" aria-label="Three-quarter view of a Namma Metro ${line.name} train"></canvas>
+      </figure>
+
+      </details>
+`;
   container.innerHTML = html;
   refreshTrainTimes();
   const preview = document.getElementById('trainPreview').getContext('2d');
@@ -1487,6 +1528,7 @@ function arrivalMarkup(arrival, approach, instruction = '') {
 }
 
 function renderStationArrival(station, boardings, routeBoarding) {
+  document.getElementById('mobilePlanTrip').textContent = routeBoarding ? 'View trip' : 'Plan trip';
   document.getElementById('stationArrivalHeading').textContent = routeBoarding
     ? 'Next train for your trip' : 'Next train at this station';
   if (routeBoarding) boardings = [routeBoarding];
@@ -1621,6 +1663,7 @@ function openTimetable() {
 }
 document.getElementById('viewTimetable').addEventListener('click', openTimetable);
 document.getElementById('openTimetable').addEventListener('click', openTimetable);
+document.getElementById('mobileTimetable').addEventListener('click', openTimetable);
 
 function renderStationService() {
   const station = STATIONS[selectedStationId];
@@ -1642,7 +1685,7 @@ function renderStationService() {
 window.setInterval(refreshTrainTimes, 15000);
 
 const sourcesDialog = document.getElementById('sourcesDialog');
-for (const id of ['openSources', 'trainMapInfo']) {
+for (const id of ['openSources', 'trainMapInfo', 'mobileDataSources']) {
   document.getElementById(id).addEventListener('click', () => sourcesDialog.showModal());
 }
 document.getElementById('networkStatus').textContent = METRO_NETWORK.status;
@@ -1658,6 +1701,7 @@ document.getElementById('closeDrawer').addEventListener('click', () => {
   selectedStationId = null;
   selectedDestId = '';
   activeRouteLegs = null;
+  showMobileView('map');
   document.getElementById('emptyHint').hidden = false;
 });
 

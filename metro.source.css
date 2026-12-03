@@ -243,3 +243,112 @@ body { height: var(--app-height, 100dvh); width: 100%; }
 
 #stationBody[hidden] { display: none; }
 
+
+#mobileNavigation, #mobileMapCredit { display: none; }
+#stationOverview { flex: none; margin: 0.75rem 1rem 0; }
+.station-secondary, .trip-detail, .train-illustration { color: var(--foreground); }
+.station-secondary { padding: 0 0.75rem; border: 1px solid var(--border); border-radius: 0.75rem; }
+.station-secondary[open] { padding-bottom: 0.75rem; }
+.station-secondary > summary, .trip-detail > summary, .train-illustration > summary {
+  padding: 0.7rem 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+#mapExtraControls { display: flex; gap: 0.35rem; }
+#mobileMapOptions:empty { display: none; }
+
+@media (max-width: 639px) {
+  #siteFooter { display: none; }
+  #mobileNavigation {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    flex-shrink: 0;
+    gap: 0.25rem;
+    padding: 0.25rem 0.65rem max(0.25rem, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--card);
+  }
+  #mobileNavigation button {
+    display: grid;
+    justify-items: center;
+    place-content: center;
+    gap: 0.1rem;
+    min-height: 49px;
+    border-radius: 0.6rem;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  #mobileNavigation button[aria-current="page"] { background: var(--accent); color: var(--link); }
+  #mobileNavigation svg { width: 1.2rem; height: 1.2rem; }
+  #mobileMapCredit {
+    display: block;
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    padding: 0.15rem 0.3rem;
+    background: var(--card);
+    color: var(--muted-foreground);
+    font-size: 0.62rem;
+    text-decoration: underline;
+  }
+  #mapActions { flex-direction: row; align-items: center; }
+  #trainMapInfo { align-self: center; min-height: 44px; padding-inline: 0.55rem; }
+  #mobileMapOptions #mapExtraControls { display: grid; }
+  #mobileMapOptions button { text-align: left; }
+  #stationDrawer { max-height: none; box-shadow: none; }
+  .station-header { padding: 0.4rem 0.55rem 0.35rem 0.85rem; border-bottom: 0; }
+  #drawerStationMeta { display: none; }
+  #stationOverview {
+    position: relative;
+    padding: 0.15rem 6.1rem 0.7rem 0.85rem;
+    margin: 0;
+    border: 0;
+    background: var(--card);
+  }
+  #stationArrivalHeading { font-size: 0.7rem; color: var(--muted-foreground); }
+  #stationArrival > p { line-height: 1.35; }
+  #stationArrival a { font-size: 0.7rem; }
+  #mobilePlanTrip {
+    position: absolute;
+    right: 0.75rem;
+    top: 0.1rem;
+    min-height: 44px;
+    padding: 0.25rem 0.65rem;
+    border-radius: 0.6rem;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+  body[data-mobile-view="map"] #stationBody { display: none; }
+  body[data-mobile-view="map"] #stationArrival > p:has(strong) { display: none; }
+  body[data-mobile-view="trip"] .line-toolbar,
+  body[data-mobile-view="trip"] #mapWorkspace > main,
+  body[data-mobile-view="trip"] #stationOverview { display: none; }
+  body[data-mobile-view="trip"] #stationDrawer {
+    flex: 1;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  body[data-mobile-view="trip"] .station-header { border-bottom: 1px solid var(--border); }
+  #stationBody { padding-block-start: 0.7rem; }
+  #stationBody > * + * { margin-top: 0.7rem; }
+  .trip-boarding { padding: 0.7rem; }
+  .boarding-sign-detail { display: none; }
+}
+
+@media (max-width: 639px) {
+  #destinationLines:not(:empty) ~ #popularDestinations { display: none; }
+}
+
+@media (max-width: 639px) {
+  #siteHeader { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .line-toolbar { display: contents; }
+  .line-filters { grid-row: 2; grid-column: 1 / -1; }
+  .map-settings { grid-row: 1; grid-column: 3; z-index: 1; }
+  .line-filters button { gap: 0.35rem; }
+  body[data-mobile-view="trip"] #siteHeader { grid-template-columns: minmax(0, 1fr) auto; }
+}
