@@ -1319,6 +1319,7 @@ function updatePlatformGuidance() {
         <p class="text-xs text-[var(--muted-foreground)]">See which line to board, which direction to take, and where to change trains.</p>
       </div>
     `;
+    refreshTrainTimes();
     return;
   }
 
@@ -1326,6 +1327,7 @@ function updatePlatformGuidance() {
   activeRouteLegs = legs;
   if (!legs || legs.length === 0) {
     container.textContent = 'No route is available between these stations in the published network.';
+    refreshTrainTimes();
     return;
   }
 
@@ -1457,17 +1459,37 @@ function stationDirections(station, line) {
   ];
 }
 
-function arrivalMarkup(arrival, approach) {
+function boardingInstruction(legs, hasEstimate) {
+  if (!legs?.length) return '';
+  const [first, transfer] = legs;
+  const alight = STATIONS[first.stations.at(-1)].name;
+  const train = hasEstimate ? 'Take this train to' : 'Board towards ' + first.towards + ' and get off at';
+  return transfer
+    ? `${train} <strong>${alight}</strong>. Change to the ${LINES[transfer.lineId].name} towards ${transfer.towards}.`
+    : `${train} <strong>${alight}</strong>.`;
+}
+
+function boardingTerminal(boarding) {
+  const line = LINES[boarding.lineId];
+  const terminal = boarding.approach?.terminal ?? boarding.arrival.terminal;
+  return terminal === undefined ? line.termini[boarding.direction] : STATIONS[line.stations[terminal]].name;
+}
+
+function arrivalMarkup(arrival, approach, instruction = '') {
   const distance = approach?.kilometers ?? null;
   const status = approach ? (distance < 0.005 ? 'At station · timetable estimate'
     : `${arrivalCountdown(approach.seconds)} · ${distance < 0.1 ? `${Math.max(10, Math.round(distance * 100) * 10)} m` : `${distance.toFixed(1)} km`} away along the track`)
     : arrival.waitSeconds > 0 && arrival.waitSeconds < 3600 ? arrivalCountdown(arrival.waitSeconds) : '';
   return `<p class="font-bold tabular-nums">${arrival.value}</p>
     ${status ? `<p class="text-sm font-semibold text-[var(--positive)]">${status}</p>` : ''}
+    ${instruction ? `<p class="text-sm mt-1">${instruction}</p>` : ''}
     <a href="${arrival.source}" class="text-xs underline text-[var(--muted-foreground)]">${arrival.note}</a>`;
 }
 
-function renderStationArrival(station, boardings) {
+function renderStationArrival(station, boardings, routeBoarding) {
+  document.getElementById('stationArrivalHeading').textContent = routeBoarding
+    ? 'Next train for your trip' : 'Next train at this station';
+  if (routeBoarding) boardings = [routeBoarding];
   const summary = document.getElementById('stationArrival');
   const candidates = boardings.map(boarding => ({
     ...boarding, seconds: boarding.approach?.seconds ?? boarding.arrival.waitSeconds
@@ -1475,12 +1497,12 @@ function renderStationArrival(station, boardings) {
   const next = candidates.sort((a, b) => a.seconds - b.seconds)[0];
   let markup;
   if (next) {
-    const { lineId, direction, arrival, approach, seconds } = next;
-    const line = LINES[lineId];
-    const towards = approach ? STATIONS[line.stations[approach.terminal]].name : line.termini[direction];
+    const { lineId, arrival, seconds } = next;
+    const towards = boardingTerminal(next);
     const headline = seconds === 0 ? 'Train at station' : seconds < 3600 ? arrivalCountdown(seconds) : arrival.value;
     markup = `<p class="text-lg font-bold text-[var(--positive)]">${headline}</p>
       <p class="text-sm">${stationBadge(lineId)} Towards ${towards}</p>
+      ${routeBoarding ? `<p class="text-sm">${boardingInstruction(activeRouteLegs, true)}</p>` : ''}
       <a href="${arrival.source}" class="text-xs underline text-[var(--muted-foreground)]">${arrival.note.startsWith('Published') ? arrival.note : 'Timetable estimate'}</a>`;
   } else {
     const frequencies = station.lines.map(lineId => boardings.find(boarding => boarding.lineId === lineId &&
@@ -1489,6 +1511,7 @@ function renderStationArrival(station, boardings) {
       `<p class="text-sm">${stationBadge(lineId)} ${arrival.value}</p>
         <a href="${arrival.source}" class="text-xs underline text-[var(--muted-foreground)]">Published frequency · individual arrival times unavailable</a>`).join('')
       : '<p class="text-sm text-[var(--muted-foreground)]">No upcoming arrival estimate available.</p>';
+    if (routeBoarding) markup += `<p class="text-sm">${boardingInstruction(activeRouteLegs, false)}</p>`;
   }
   if (summary.innerHTML !== markup) summary.innerHTML = markup;
 }
@@ -1506,17 +1529,27 @@ function refreshTrainTimes() {
       boardings.set(`${lineId}:${direction}`, { lineId, direction, arrival, approach });
     }
   }
-  renderStationArrival(station, [...boardings.values()]);
+  const leg = activeRouteLegs?.[0];
+  const routeBoarding = leg ? {
+    lineId: leg.lineId,
+    direction: leg.dir === 1 ? 'fwd' : 'bwd',
+    destination: leg.stations.at(-1)
+  } : null;
+  if (routeBoarding) {
+    const { lineId, direction, destination } = routeBoarding;
+    routeBoarding.approach = approachingTrain(vehicles, station.id, lineId, direction, destination);
+    routeBoarding.arrival = arrivalPresentation(station.id, lineId, direction, destination, now);
+  }
+  renderStationArrival(station, [...boardings.values()], routeBoarding);
   document.querySelectorAll('[data-next-line]').forEach(card => {
     const { nextLine, direction, nextDestination } = card.dataset;
-    const boarding = nextDestination ? {
-      approach: approachingTrain(vehicles, station.id, nextLine, direction, nextDestination),
-      arrival: arrivalPresentation(station.id, nextLine, direction, nextDestination, now)
-    } : boardings.get(`${nextLine}:${direction}`);
+    const boarding = nextDestination ? routeBoarding : boardings.get(`${nextLine}:${direction}`);
     if (!boarding) return;
     const { approach, arrival } = boarding;
-    if (approach?.seconds === 0) arrival.value = 'Due now';
-    const markup = arrivalMarkup(arrival, approach);
+    const displayArrival = approach?.seconds === 0 ? { ...arrival, value: 'Due now' } : arrival;
+    const hasEstimate = Boolean(approach) || Number.isFinite(arrival.waitSeconds);
+    const instruction = nextDestination ? boardingInstruction(activeRouteLegs, hasEstimate) : '';
+    const markup = arrivalMarkup(displayArrival, approach, instruction);
     if (card.innerHTML !== markup) card.innerHTML = markup;
   });
 }

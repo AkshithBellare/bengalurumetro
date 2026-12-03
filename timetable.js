@@ -160,6 +160,7 @@ function arrivalPresentation(stationId, lineId, direction, destinationId, now = 
   return {
     value: `${next.day > 0 ? 'Tomorrow ' : ''}${clockTime(next.seconds)} IST`,
     waitSeconds: next.waitSeconds,
+    terminal: next.terminal,
     note: `Timetable estimate · towards ${STATIONS[line.stations[next.terminal]].name}`, source: TIMETABLE_SOURCE
   };
 }

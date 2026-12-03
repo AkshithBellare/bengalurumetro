@@ -26,7 +26,7 @@ const METRO_NETWORK = {
     {"id":"hlru","name":"Halasuru","latitude":12.976499,"longitude":77.626686,"entrances":["Entrance"]},
     {"id":"indiranagar","name":"Indiranagar","latitude":12.978333,"longitude":77.638664,"entrances":["Entrance A","Entrance B","Entrance C"]},
     {"id":"svrd","name":"Swami Vivekananda Road","latitude":12.985931,"longitude":77.6449,"entrances":["Entrance A","Entrance B","Entrance C","Entrance D","Entrance E"]},
-    {"id":"byph","name":"Baiyappanahalli","latitude":12.990759,"longitude":77.65236,"type":"At grade","entrances":["Entrance","Entrance","Entrance A"]},
+    {"id":"byph","name":"Baiyappanahalli","aliases":["Byappanahalli","Baiyapanahalli"],"latitude":12.990759,"longitude":77.65236,"type":"At grade","entrances":["Entrance","Entrance","Entrance A"]},
     {"id":"jtpm","name":"Benniganahalli","latitude":12.996516,"longitude":77.668465,"entrances":["Entrance A","Entrance B"]},
     {"id":"kr_pura","name":"Krishnarajapura","latitude":12.999902,"longitude":77.67767,"aliases":["KR Pura","KR Puram"],"entrances":["Entrance","Entrance A","Entrance Blue"]},
     {"id":"mdvp","name":"Singayyanapalya","latitude":12.996545,"longitude":77.69272,"entrances":["Entrance A"]},
