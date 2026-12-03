@@ -110,7 +110,8 @@ function nextTimetableTrain(stationId, lineId, direction, destinationId, now = n
     const row = rows.find(([seconds]) => serviceStart + (seconds + offset * DAY_SECONDS) * 1000 >= now.getTime());
     if (row) {
       const [seconds, terminal] = row;
-      return { seconds, terminal, day: offset + Math.floor(seconds / DAY_SECONDS) };
+      return { seconds, terminal, day: offset + Math.floor(seconds / DAY_SECONDS),
+        waitSeconds: (serviceStart - now.getTime()) / 1000 + seconds + offset * DAY_SECONDS };
     }
   }
   return null;
@@ -155,6 +156,7 @@ function arrivalPresentation(stationId, lineId, direction, destinationId, now = 
   if (!next) return { value: 'Unavailable', note: 'No upcoming estimate in the timetable data', source: TIMETABLE_SOURCE };
   return {
     value: `${next.day > 0 ? 'Tomorrow ' : ''}${clockTime(next.seconds)} IST`,
+    waitSeconds: next.waitSeconds,
     note: `Timetable estimate · towards ${STATIONS[line.stations[next.terminal]].name}`, source: TIMETABLE_SOURCE
   };
 }

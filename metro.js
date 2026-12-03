@@ -153,6 +153,7 @@ let trafficTime = 0;
 // =========================================================================
 let trains = [];
 let lastTrainUpdate = -Infinity;
+let pinnedTrainId = null;
 
 function sampleLinePos(lineId, pos, dir) {
   const line = LINES[lineId];
@@ -672,6 +673,7 @@ function tick(now) {
     trains = scheduledTrainsAt();
     hoveredTrain = trains.find(train => train.id === selectedTrainId) ?? null;
     lastTrainUpdate = now;
+    refreshTrainPopup();
   }
 
   drawScene();
@@ -932,7 +934,7 @@ function drawScene() {
       ctx.fillStyle = theme.isLight ? '#172033' : '#f1f5f9';
       ctx.fill();
       ctx.strokeStyle = line.color;
-      ctx.lineWidth = hoveredTrain === t ? 3 : 1.8;
+      ctx.lineWidth = hoveredTrain === t || pinnedTrainId === t.id ? 3 : 1.8;
       ctx.stroke();
       ctx.fillStyle = line.color;
       ctx.fillRect(-5, -1, 7, 2);
@@ -963,7 +965,7 @@ function drawScene() {
     // Sort coaches back-to-front so 3D overlapping looks crisp at any camera rotation
     coaches.sort((a, b) => a.depth - b.depth);
     coaches.forEach(ch => {
-      draw3DCoach(ctx, project, ch.pRear, ch.pFront, line, ch.isLead, ch.isTail, hoveredTrain === t);
+      draw3DCoach(ctx, project, ch.pRear, ch.pFront, line, ch.isLead, ch.isTail, hoveredTrain === t || pinnedTrainId === t.id);
     });
   });
 
@@ -1196,6 +1198,46 @@ function showTrainTooltip(train, x, y, width) {
   tooltip.classList.remove('hidden');
 }
 
+const trainPopup = document.getElementById('trainArrivalPopup');
+const closeTrainPopup = document.getElementById('closeTrainPopup');
+
+function hideTrainPopup() {
+  pinnedTrainId = null;
+  trainPopup.hidden = true;
+}
+
+function arrivalCountdown(seconds) {
+  if (seconds <= 0) return 'Due now';
+  if (seconds < 60) return 'Arriving in less than a minute';
+  const minutes = Math.ceil(seconds / 60);
+  return `Arriving in about ${minutes} min`;
+}
+
+function refreshTrainPopup() {
+  if (!pinnedTrainId) return;
+  const train = trains.find(vehicle => vehicle.id === pinnedTrainId);
+  if (!train || (activeLineFilter !== 'all' && activeLineFilter !== train.lineId)) {
+    const hadFocus = trainPopup.contains(document.activeElement);
+    hideTrainPopup();
+    if (hadFocus) canvas.focus({ preventScroll: true });
+    return;
+  }
+  const line = LINES[train.lineId];
+  const [index, arrival] = train.stops[train.nextIndex];
+  const stop = STATIONS[line.stations[index]].name;
+  document.getElementById('trainPopupHeading').textContent = `${line.name} · Towards ${STATIONS[line.stations[train.terminal]].name}`;
+  document.getElementById('trainPopupStatus').textContent = train.atStation ? 'At station' : arrivalCountdown(arrival - train.elapsed);
+  document.getElementById('trainPopupStop').textContent = train.atStation ? stop : `Next stop: ${stop}`;
+}
+
+closeTrainPopup.addEventListener('click', () => {
+  hideTrainPopup();
+  canvas.focus({ preventScroll: true });
+});
+trainPopup.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeTrainPopup.click();
+});
+
 canvas.addEventListener('pointerup', e => {
   const start = mapPointers.get(e.pointerId);
   if (!start) return;
@@ -1204,12 +1246,13 @@ canvas.addEventListener('pointerup', e => {
   mapPointers.delete(e.pointerId);
   if (!tap) return;
   const stationId = stationAt(point.x, point.y, e.pointerType === 'touch' ? 24 : 18);
-  if (stationId) {
-    selectStation(stationId);
-    return;
-  }
+  const station = STATIONS[stationId]?._screen;
+  const label = station?.label;
+  const targetsStation = station && (Math.hypot(point.x - station.x, point.y - station.y) <= 8
+    || (label && point.x >= label.left && point.x <= label.right && point.y >= label.top && point.y <= label.bottom));
+
   let nearest = null;
-  let distance = 18;
+  let distance = stationId ? 12 : 18;
   for (const train of trains) {
     if (!train._screen) continue;
     const current = Math.hypot(point.x - train._screen.x, point.y - train._screen.y);
@@ -1218,7 +1261,16 @@ canvas.addEventListener('pointerup', e => {
       nearest = train;
     }
   }
-  if (nearest) showTrainTooltip(nearest, point.x, point.y, canvas.clientWidth);
+  if (nearest && !targetsStation) {
+    clearMapHover();
+    pinnedTrainId = nearest.id;
+    refreshTrainPopup();
+    trainPopup.hidden = false;
+    closeTrainPopup.focus({ preventScroll: true });
+  } else {
+    hideTrainPopup();
+    if (stationId) selectStation(stationId);
+  }
 });
 
 for (const event of ['pointercancel', 'lostpointercapture']) {
@@ -1283,6 +1335,7 @@ function selectStation(stationId) {
   const st = STATIONS[stationId];
   if (!st) return;
   selectedStationId = stationId;
+  hideTrainPopup();
 
   // Focus 3D camera on the station
   camera.targetX = st.x;
@@ -1467,7 +1520,8 @@ function stationDirections(station, line) {
 function arrivalMarkup(arrival, approach) {
   const distance = approach?.kilometers ?? null;
   const status = approach ? (distance < 0.005 ? 'At station · timetable estimate'
-    : `About ${distance < 0.1 ? `${Math.max(10, Math.round(distance * 100) * 10)} m` : `${distance.toFixed(1)} km`} away along the track · ~${Math.ceil(approach.seconds / 60)} min`) : '';
+    : `${arrivalCountdown(approach.seconds)} · ${distance < 0.1 ? `${Math.max(10, Math.round(distance * 100) * 10)} m` : `${distance.toFixed(1)} km`} away along the track`)
+    : arrival.waitSeconds > 0 && arrival.waitSeconds < 3600 ? arrivalCountdown(arrival.waitSeconds) : '';
   return `<p class="font-bold tabular-nums">${arrival.value}</p>
     ${status ? `<p class="text-sm font-semibold text-[var(--positive)]">${status}</p>` : ''}
     <a href="${arrival.source}" class="text-xs underline text-[var(--muted-foreground)]">${arrival.note}</a>`;
