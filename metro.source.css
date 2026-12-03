@@ -230,7 +230,12 @@ body { height: var(--app-height, 100dvh); width: 100%; }
   .map-actions button { padding-inline: 0.55rem; }
   #siteFooter { padding-block-start: 0.3rem; gap: 0.35rem; }
   .map-credit { font-size: 0.69rem; line-height: 1.2; }
-  #stationDrawer { position: absolute; max-height: min(100%, max(78%, 13rem)); box-shadow: 0 -8px 26px rgb(2 6 23 / 18%); }
+  #mapWorkspace { flex-direction: column; }
+  #mapWorkspace > main { height: auto; min-height: 0; }
+  #stationDrawer { max-height: 52%; box-shadow: 0 -5px 18px rgb(2 6 23 / 12%); }
+  .station-header { padding: 0.55rem 0.65rem 0.55rem 0.85rem; gap: 0.35rem; }
+  #stationDetailsToggle { min-height: 44px; }
+  #stationDrawer h2 { font-size: 1rem; }
   #stationBody { padding: 0.85rem; }
   .station-shortcut { min-height: 44px; }
   .station-option { min-height: 48px; }
@@ -247,3 +252,5 @@ body { height: var(--app-height, 100dvh); width: 100%; }
   .line-filters button { width: 100%; }
   #platformResult { scroll-margin-top: 0.5rem; }
 }
+
+#stationBody[hidden] { display: none; }

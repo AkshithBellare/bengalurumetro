@@ -153,10 +153,10 @@
     </main>
 
     <!-- Inside-Station Platform Finder Drawer -->
-    <aside id="stationDrawer" class="hidden fixed sm:static inset-x-0 bottom-0 sm:inset-auto z-30 w-full sm:w-[390px] md:w-[420px] max-h-[82vh] sm:max-h-none sm:h-full border-t sm:border-t-0 sm:border-l border-[var(--border)] bg-[var(--card)] flex flex-col shadow-2xl sm:shadow-none rounded-t-2xl sm:rounded-none overflow-hidden">
+    <aside id="stationDrawer" class="hidden relative shrink-0 z-30 w-full sm:w-[390px] md:w-[420px] sm:h-full border-t sm:border-t-0 sm:border-l border-[var(--border)] bg-[var(--card)] flex flex-col shadow-2xl sm:shadow-none rounded-t-2xl sm:rounded-none overflow-hidden">
 
       <!-- Drawer Header -->
-      <div class="shrink-0 p-4 border-b border-[var(--border)] flex items-start justify-between gap-3">
+      <div class="station-header shrink-0 p-4 border-b border-[var(--border)] flex items-start justify-between gap-3">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-xs uppercase tracking-wider font-semibold text-[var(--muted-foreground)]">Origin station</span>
@@ -165,19 +165,17 @@
           <h2 id="drawerStationName" tabindex="-1" class="text-lg font-bold tracking-tight mt-0.5 truncate">—</h2>
           <p id="drawerStationMeta" class="text-xs text-[var(--muted-foreground)] mt-0.5">—</p>
         </div>
+        <div class="flex shrink-0 items-center gap-0.5">
+          <button id="stationDetailsToggle" type="button" aria-controls="stationBody" aria-expanded="true"
+            class="sm:hidden rounded-md px-2 text-xs font-semibold text-[var(--link)]">Hide details</button>
         <button id="closeDrawer" class="p-1.5 rounded-lg hover:bg-[var(--accent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors shrink-0" aria-label="Close station view">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
+        </div>
       </div>
 
       <!-- Scrollable Drawer Body -->
       <div id="stationBody" class="flex-1 overflow-y-auto p-4 space-y-4">
-
-        <div class="space-y-1 text-sm">
-          <a id="stationMapLink" class="underline text-[var(--link)]" href="https://www.openstreetmap.org/">Station location on OpenStreetMap</a>
-          <p id="stationEntrances" class="text-[var(--muted-foreground)]" hidden></p>
-          <button type="button" id="viewTimetable" class="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm font-semibold">View station timetable</button>
-        </div>
 
         <!-- Destination Selector -->
         <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-2.5">
@@ -194,6 +192,12 @@
 
         <!-- Platform Answer Section (populated when destination is chosen) -->
         <div id="platformResult" tabindex="-1" class="space-y-3"></div>
+
+        <div class="space-y-1 text-sm">
+          <a id="stationMapLink" class="underline text-[var(--link)]" href="https://www.openstreetmap.org/">Station location on OpenStreetMap</a>
+          <p id="stationEntrances" class="text-[var(--muted-foreground)]" hidden></p>
+          <button type="button" id="viewTimetable" class="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm font-semibold">View station timetable</button>
+        </div>
 
         <section class="space-y-2" aria-labelledby="serviceHeading">
           <h3 id="serviceHeading" class="text-sm font-semibold">Next trains and timetables</h3>

@@ -1266,6 +1266,19 @@ canvas.addEventListener('wheel', e => {
 // 6. INSIDE-STATION DRAWER & PLATFORM FINDER UI
 // =========================================================================
 const drawer = document.getElementById('stationDrawer');
+const stationBody = document.getElementById('stationBody');
+const stationDetailsToggle = document.getElementById('stationDetailsToggle');
+
+function setStationDetails(expanded) {
+  stationBody.hidden = !expanded;
+  stationDetailsToggle.setAttribute('aria-expanded', String(expanded));
+  stationDetailsToggle.textContent = expanded ? 'Hide details' : 'Show details';
+}
+
+stationDetailsToggle.addEventListener('click', () => setStationDetails(stationBody.hidden));
+smallLayout.addEventListener('change', () => {
+  if (!smallLayout.matches) setStationDetails(true);
+});
 const destinationSearch = document.getElementById('destinationSearch');
 const destinationLines = document.getElementById('destinationLines');
 const clearDestination = document.getElementById('clearDestination');
@@ -1309,7 +1322,8 @@ function selectStation(stationId) {
 
   document.getElementById('emptyHint').hidden = true;
   drawer.classList.remove('hidden');
-  document.getElementById('stationBody').scrollTop = 0;
+  setStationDetails(true);
+  stationBody.scrollTop = 0;
 
   document.getElementById('drawerStationName').textContent = st.name;
   document.getElementById('drawerStationMeta').textContent = [
