@@ -352,3 +352,57 @@ body { height: var(--app-height, 100dvh); width: 100%; }
   .line-filters button { gap: 0.35rem; }
   body[data-mobile-view="trip"] #siteHeader { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+/* Active line filter takes its line's color. */
+.line-filter { --filter-bg: var(--primary); --filter-fg: var(--primary-foreground); }
+.line-filter[data-line="purple"] { --filter-bg: #9333ea; --filter-fg: #ffffff; }
+.line-filter[data-line="green"] { --filter-bg: #10b981; --filter-fg: #022c22; }
+.line-filter[data-line="yellow"] { --filter-bg: #f59e0b; --filter-fg: #1c1917; }
+.line-filter[data-line="pink"] { --filter-bg: #db2777; --filter-fg: #ffffff; }
+.line-filter.is-active { background: var(--filter-bg); color: var(--filter-fg); }
+.line-filter.is-active > span { background: currentColor; }
+
+.time-format-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: 0.25rem;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+#timeFormatSelect {
+  min-height: 2rem;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--foreground);
+}
+
+/* Mobile Trip tab before a starting station is chosen. */
+#tripOrigin { display: none; }
+#originLocate {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--background);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+#originResults { max-height: none; }
+@media (max-width: 639px) {
+  #timeFormatSelect { min-height: 44px; font-size: 0.875rem; }
+  body[data-trip-origin="pending"] #tripOrigin {
+    display: grid;
+    align-content: start;
+    gap: 0.6rem;
+    flex: 1;
+    min-height: 0;
+    padding: 1rem;
+    overflow-y: auto;
+  }
+  body[data-trip-origin="pending"] :is(.station-header, #stationOverview, #stationBody) { display: none; }
+}

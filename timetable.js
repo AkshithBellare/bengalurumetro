@@ -95,10 +95,26 @@ function approachingTrain(vehicles, stationId, lineId, direction, destinationId)
   return closest;
 }
 
+const timeFormatStorageKey = 'namma-metro-time-format';
+let timeFormat = /h1[12]/.test(new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle) ? '12' : '24';
+try {
+  const savedTimeFormat = localStorage.getItem(timeFormatStorageKey);
+  if (savedTimeFormat === '12' || savedTimeFormat === '24') timeFormat = savedTimeFormat;
+} catch {
+  // Browser storage can be unavailable when the site is opened as a file.
+}
+
+// Display a 24-hour "HH:MM" time in the rider's chosen format.
+function formatHHMM(hhmm) {
+  if (timeFormat !== '12') return hhmm;
+  const [hours, minutes] = hhmm.split(':').map(Number);
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
+}
+
 function clockTime(seconds) {
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
-  return `${String(hours % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  return formatHHMM(`${String(hours % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
 }
 
 function nextTimetableTrain(stationId, lineId, direction, destinationId, now = new Date()) {
@@ -149,7 +165,7 @@ function arrivalPresentation(stationId, lineId, direction, destinationId, now = 
         const nextDate = tomorrow ? serviceDay(date, 1).toISOString().slice(0, 10) : date;
         const next = tomorrow ? publishedPinkBounds(direction, nextDate) : bounds;
         const waitSeconds = (Date.parse(`${nextDate}T${next.first}:00+05:30`) - now.getTime()) / 1000;
-        return { value: `${tomorrow ? 'Tomorrow ' : ''}${next.first} IST`, waitSeconds,
+        return { value: `${tomorrow ? 'Tomorrow ' : ''}${formatHHMM(next.first)} IST`, waitSeconds,
           note: 'Published first departure', source: notice };
       }
     }

@@ -56,3 +56,5 @@ Train markers and distance-to-station estimates use the same dated community tri
 ## Station interaction audio
 
 The optional station-selection sound is an original two-note cue generated in the browser, off by default. For a future recording-based version, first identify a short Namma Metro chime or ambient cue with documented reuse rights from the operator or rights holder. Verify that the license covers the audio itself and any edits, credit the recording and its license, and keep the sound opt-in. Avoid spoken announcements for a routine station-selection cue.
+
+Before each deployment, run `python3 scripts/stamp-assets.py` after updating the local assets so cached browser files match the deployed HTML.

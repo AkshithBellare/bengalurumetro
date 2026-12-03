@@ -1243,6 +1243,9 @@ let pendingMobileTrip = false;
 
 function showMobileView(view) {
   document.body.dataset.mobileView = view;
+  // The drawer doubles as the "choose a starting station" panel until an origin exists.
+  if (view === 'map' && !selectedStationId) drawer.classList.add('hidden');
+  if (view === 'map' || selectedStationId) delete document.body.dataset.tripOrigin;
   if (view === 'trip') {
     mapSettings.open = false;
     mobileTripView.setAttribute('aria-current', 'page');
@@ -1256,8 +1259,13 @@ function showMobileView(view) {
 function planMobileTrip() {
   if (!selectedStationId) {
     pendingMobileTrip = true;
-    showMobileView('map');
-    quickSearch.focus();
+    document.body.dataset.tripOrigin = 'pending';
+    drawer.classList.remove('hidden');
+    showMobileView('trip');
+    originSearch.value = '';
+    document.getElementById('tripOriginHeading').focus({ preventScroll: true });
+    // Open the list after this click finishes, or the picker's outside-click handler closes it.
+    setTimeout(() => tripOriginPicker.open());
     return;
   }
   showMobileView('trip');
@@ -1626,7 +1634,7 @@ function renderTimetable() {
           const bounds = publishedPinkBounds(direction, date);
           if (!bounds) return `${title}<p class="text-sm">This service had not opened on the selected date.</p>`;
           return `${title}<p class="text-sm">${publishedFrequency(lineId, date)}</p>
-            <p class="text-sm text-[var(--muted-foreground)]">First terminal departure ${bounds.first} IST · last ${bounds.last} IST.
+            <p class="text-sm text-[var(--muted-foreground)]">First terminal departure ${formatHHMM(bounds.first)} IST · last ${formatHHMM(bounds.last)} IST.
             ${station.id === line.stations[direction === 'fwd' ? 0 : line.stations.length - 1] ?
               'Individual scheduled times between these departures are unavailable.' :
               'These times are for the departure terminal. Stop-level arrival times are unavailable.'}</p>`;
@@ -1684,6 +1692,22 @@ function renderStationService() {
 
 window.setInterval(refreshTrainTimes, 15000);
 
+const timeFormatSelect = document.getElementById('timeFormatSelect');
+timeFormatSelect.value = timeFormat;
+timeFormatSelect.addEventListener('change', () => {
+  timeFormat = timeFormatSelect.value;
+  try {
+    localStorage.setItem(timeFormatStorageKey, timeFormat);
+  } catch {
+    // Keep the selected format for this session when storage is unavailable.
+  }
+  if (selectedStationId) {
+    updatePlatformGuidance();
+    renderStationService();
+  }
+  if (timetableDialog.open) renderTimetable();
+});
+
 const sourcesDialog = document.getElementById('sourcesDialog');
 for (const id of ['openSources', 'trainMapInfo', 'mobileDataSources']) {
   document.getElementById(id).addEventListener('click', () => sourcesDialog.showModal());
@@ -1710,9 +1734,9 @@ document.querySelectorAll('.line-filter').forEach(btn => {
   btn.addEventListener('click', () => {
     activeLineFilter = btn.dataset.line;
     document.querySelectorAll('.line-filter').forEach(b => {
-      b.className = 'line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5';
+      b.classList.toggle('is-active', b === btn);
+      b.setAttribute('aria-pressed', String(b === btn));
     });
-    btn.className = 'line-filter px-2.5 py-1 rounded-md font-medium transition-colors bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center gap-1.5';
   });
 });
 
@@ -1722,7 +1746,12 @@ const locationStatus = document.getElementById('locationStatus');
 function showLocationStatus(message) {
   locationStatus.textContent = message;
   locationStatus.classList.remove('hidden');
+  const originStatus = document.getElementById('originStatus');
+  originStatus.textContent = message;
+  originStatus.hidden = false;
 }
+
+document.getElementById('originLocate').addEventListener('click', () => locateStation.click());
 
 locateStation.addEventListener('click', () => {
   if (!navigator.geolocation) {
@@ -1911,7 +1940,7 @@ function bindStationPicker(input, results, { onChoose, exclude = () => null, onC
   document.addEventListener('click', event => {
     if (!results.hidden && event.target !== input && !results.contains(event.target)) close();
   });
-  return { close };
+  return { close, open: () => render(initialQuery()) };
 }
 
 const quickSearch = document.getElementById('quickSearch');
@@ -1920,6 +1949,14 @@ const originPicker = bindStationPicker(quickSearch, document.getElementById('qui
     quickSearch.value = '';
     originPicker.close();
     selectStation(id);
+  }
+});
+const originSearch = document.getElementById('originSearch');
+const tripOriginPicker = bindStationPicker(originSearch, document.getElementById('originResults'), {
+  onChoose(id) {
+    tripOriginPicker.close();
+    selectStation(id);
+    planMobileTrip();
   }
 });
 const destinationPicker = bindStationPicker(destinationSearch, document.getElementById('destinationResults'), {

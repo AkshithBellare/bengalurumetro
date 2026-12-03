@@ -27,15 +27,15 @@
       if (themePreference === 'system') applyTheme();
     });
   </script>
-  <link rel="icon" type="image/png" sizes="128x128" href="metro-icon.png">
-  <link rel="stylesheet" href="metro.css">
+  <link rel="icon" type="image/png" sizes="128x128" href="metro-icon.png?v=58db7a3e695d">
+  <link rel="stylesheet" href="metro.css?v=95fc3ffb4334">
 </head>
 <body data-mobile-view="map" class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-screen w-screen overflow-hidden select-none">
 
   <!-- Top Navigation / Controls Bar -->
   <header id="siteHeader" class="shrink-0 z-20 border-b border-[var(--border)] bg-[var(--card)]/95 glass-panel px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
     <div class="flex items-center gap-2.5 min-w-0">
-      <img src="metro-icon.png" width="32" height="32" alt="" class="w-8 h-8 shrink-0">
+      <img src="metro-icon.png?v=58db7a3e695d" width="32" height="32" alt="" class="w-8 h-8 shrink-0">
       <div class="min-w-0">
         <h1 class="font-semibold text-sm sm:text-base tracking-tight truncate">Namma Metro</h1>
         <p class="text-xs text-[var(--muted-foreground)] hidden sm:block">Bengaluru metro route planner</p>
@@ -54,24 +54,31 @@
     <!-- Line Filter Pills & View Controls -->
     <div class="line-toolbar flex items-center gap-1.5 max-w-full py-0.5">
       <div class="line-filters inline-flex items-center bg-[var(--background)] border border-[var(--border)] rounded-lg p-0.5 text-xs">
-        <button data-line="all" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors bg-[var(--primary)] text-[var(--primary-foreground)]">All</button>
-        <button data-line="purple" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
+        <button data-line="all" aria-pressed="true" class="line-filter is-active px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)]">All</button>
+        <button data-line="purple" aria-pressed="false" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-purple-500"></span>Purple
         </button>
-        <button data-line="green" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
+        <button data-line="green" aria-pressed="false" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-emerald-500"></span>Green
         </button>
-        <button data-line="yellow" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
+        <button data-line="yellow" aria-pressed="false" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-amber-500"></span>Yellow
         </button>
-        <button data-line="pink" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
+        <button data-line="pink" aria-pressed="false" class="line-filter px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-pink-500"></span>Pink
         </button>
       </div>
 
       <details class="map-settings">
-        <summary>Map</summary>
+        <summary>Settings</summary>
         <div class="map-settings-panel">
+      <label class="time-format-setting">
+        Time
+        <select id="timeFormatSelect">
+          <option value="12">12-hour</option>
+          <option value="24">24-hour</option>
+        </select>
+      </label>
       <div id="mobileMapOptions"></div>
       <button id="resetCamera" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--accent)] text-xs font-medium transition-colors shrink-0" title="Reset 3D camera">
         Reset 3D
@@ -170,6 +177,22 @@
         </div>
       </div>
 
+      <!-- Mobile Trip tab before an origin is chosen -->
+      <section id="tripOrigin" aria-labelledby="tripOriginHeading">
+        <div>
+          <h2 id="tripOriginHeading" tabindex="-1" class="text-lg font-bold tracking-tight">Plan a trip</h2>
+          <p class="text-sm text-[var(--muted-foreground)]">Choose the station you're starting from.</p>
+        </div>
+        <label for="originSearch" class="block text-sm font-semibold">Starting station</label>
+        <div class="destination-field">
+          <input id="originSearch" type="text" autocomplete="off" aria-controls="originResults"
+            placeholder="Search or browse stations">
+        </div>
+        <button id="originLocate" type="button">Use my location</button>
+        <p id="originStatus" role="status" class="text-xs text-[var(--muted-foreground)]" hidden></p>
+        <div id="originResults" class="station-options" hidden></div>
+      </section>
+
         <section id="stationOverview" aria-labelledby="stationArrivalHeading" class="rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2">
           <h3 id="stationArrivalHeading" class="text-xs font-semibold">Next train at this station</h3>
           <div id="stationArrival"></div>
@@ -267,9 +290,9 @@
     <div id="timetableRows" class="mt-4 space-y-4"></div>
   </dialog>
 
-  <script src="network.js" defer></script>
-  <script src="timetable-data.js" defer></script>
-  <script src="timetable.js" defer></script>
-  <script src="metro.js" defer></script>
+  <script src="network.js?v=373bea3913a5" defer></script>
+  <script src="timetable-data.js?v=5a4d80cac1ed" defer></script>
+  <script src="timetable.js?v=9b4291aa7038" defer></script>
+  <script src="metro.js?v=ea1c4d4547f8" defer></script>
 </body>
 </html>
